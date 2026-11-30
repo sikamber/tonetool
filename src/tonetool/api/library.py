@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from ..importer import MUSICXML_SUFFIXES, ScoreImporter
 from ..models import Piece, Section, VoiceKind
@@ -133,8 +133,40 @@ class PieceLibrary:
                 shutil.rmtree(staging, ignore_errors=True)
                 raise
 
+    def import_json(self, piece_id: str, data: bytes) -> bool:
+        """Store a piece file (``piece.json`` content) under ``piece_id``; True if that made a new piece.
+
+        An existing piece (library or linked) is replaced as a whole, keeping the previous version
+        as ``piece.json.bak``; otherwise a new library piece is made. The file is validated like any
+        piece, and an older schema version is converted. Nothing changes if it is not valid.
+        """
+        piece_id = unicodedata.normalize("NFC", piece_id)
+        if not PIECE_ID.fullmatch(piece_id):
+            raise ClientError(f"invalid id {piece_id!r}: use letters, digits, '_' and '-'")
+        piece = self._parse_piece(data)
+        with self._lock:
+            stored = self._stored().get(piece_id)
+            if stored is not None:
+                self._write(stored.path, piece)
+                return False
+            library = self._config.library
+            if library is None:
+                raise Conflict("this server has no library folder: set `library = ...` in the config")
+            if len(self._stored()) >= self._config.max_pieces:
+                raise Conflict(f"the library is full ({self._config.max_pieces} pieces); delete one first")
+            library.mkdir(parents=True, exist_ok=True)
+            staging = Path(tempfile.mkdtemp(prefix=".incoming-", dir=library))
+            try:
+                piece.save(staging / PIECE_FILE)
+                staging.rename(library / piece_id)
+            except BaseException:
+                shutil.rmtree(staging, ignore_errors=True)
+                raise
+            return True
+
     def replace_score(self, piece_id: str, filename: str, data: bytes) -> Piece:
-        """Re-import a piece from a new score, keeping its sections, title, key and voice labels/kinds.
+        """Re-import a piece from a new score, keeping its sections, title, voice labels/kinds and the
+        key and melody-voice marks (they are not in the score: a key is only suggested, the melody guessed).
 
         The new score must have the same number of bars and parts, since the sections refer to bars.
         """
@@ -153,7 +185,12 @@ class PieceLibrary:
                     f"this piece has {len(old.measures)} and {len(old.tracks)}; import it as a new piece instead"
                 )
             new.title = old.title
-            new.key = old.key or new.key
+            if any(m.key for m in old.measures):
+                for before, after in zip(old.measures, new.measures):
+                    after.key = before.key
+            if any(m.melody for m in old.measures):
+                for before, after in zip(old.measures, new.measures):
+                    after.melody = before.melody
             for before, after in zip(old.tracks, new.tracks):
                 after.label, after.voice = before.label, before.voice
             if stored.origin == "library":
@@ -223,6 +260,18 @@ class PieceLibrary:
             shutil.copy2(path, path.with_name(path.name + ".bak"))
         os.replace(temporary, path)
         self._cache.clear()
+
+    @staticmethod
+    def _parse_piece(data: bytes) -> Piece:
+        """A piece from the bytes of a piece file; ``ClientError`` saying what is wrong if it is not one."""
+        try:
+            return Piece.from_json(data.decode("utf-8"))
+        except ValidationError as error:
+            problems = [f"{'.'.join(str(part) for part in e['loc'])}: {e['msg']}".removeprefix(": ") for e in error.errors()]
+            shown = "; ".join(problems[:5]) + (f"; and {len(problems) - 5} more" if len(problems) > 5 else "")
+            raise ClientError(f"not a valid piece: {shown}") from error
+        except ValueError as error:  # not UTF-8, not JSON, or a schema version we cannot read
+            raise ClientError(f"not a valid piece file: {error}") from error
 
     def _read_score(self, path: Path, keep_sections: list[Section] | None = None) -> Piece:
         """Run the importer; anything it fails on is the caller's bad file, so report it as such."""

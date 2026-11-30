@@ -1,21 +1,30 @@
 import { useState, type ReactNode } from "react";
 import { useLogout, usePieces, useSession } from "../api/hooks";
-import type { SessionStatus } from "../api/types";
-import { ImportButton } from "./ImportButton";
+import type { PieceSummary, SessionStatus } from "../api/types";
 import { LoginPage } from "./LoginPage";
-import { PieceList } from "./PieceList";
-import { hashForPieceId, pieceIdFromHash } from "./pieceHash";
+import { ManagePage } from "./ManagePage";
+import { PieceVoicePicker } from "./PieceVoicePicker";
 import { PlayerPage } from "./PlayerPage";
+import { hrefForRoute, navigate, useRoute } from "./route";
 
 function Shell({ children, session }: { children: ReactNode; session?: SessionStatus }) {
   const logout = useLogout();
+  const route = useRoute();
+  const link = (page: "player" | "manage") =>
+    `rounded-md px-3 py-1.5 text-sm ${route.page === page ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"}`;
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
-      <header className="mb-8 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Tonetool</h1>
-          <p className="text-sm text-zinc-400">Choir practice tracks</p>
-        </div>
+      <header className="mb-6 flex items-center justify-end gap-4">
+        {session && (
+          <nav className="flex gap-1" aria-label="Pages">
+            <a href={hrefForRoute({ page: "player", pieceId: null })} className={link("player")} aria-current={route.page === "player" ? "page" : undefined}>
+              Player
+            </a>
+            <a href={hrefForRoute({ page: "manage", pieceId: null })} className={link("manage")} aria-current={route.page === "manage" ? "page" : undefined}>
+              Manage library
+            </a>
+          </nav>
+        )}
         {session?.auth_required && session.authenticated && (
           <div className="flex items-center gap-3 text-sm text-zinc-400">
             <span>{session.username}</span>
@@ -49,29 +58,44 @@ export function App() {
 }
 
 function Library() {
-  const pieces = usePieces();
-  const [selectedId, setSelectedId] = useState<string | null>(() => pieceIdFromHash(location.hash));
+  const route = useRoute();
+  return route.page === "manage" ? <ManagePage pieceId={route.pieceId} /> : <PlayerRoute pieceId={route.pieceId} />;
+}
 
-  const select = (id: string) => {
-    location.hash = hashForPieceId(id);
-    setSelectedId(id);
-  };
-  const deselect = () => {
-    history.replaceState(null, "", location.pathname + location.search);
-    setSelectedId(null);
+/** The start page: choose a piece and then its voice (see `PieceVoicePicker`). */
+function StartPage({ pieces, onChoose }: { pieces: PieceSummary[]; onChoose: (id: string, trackId: string) => void }) {
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  return <PieceVoicePicker pieces={pieces} pickedId={pickedId} onPick={setPickedId} onChoose={onChoose} />;
+}
+
+function PlayerRoute({ pieceId }: { pieceId: string | null }) {
+  const pieces = usePieces();
+  // the voice chosen along with a piece, for the piece to start with (the page is made anew for each piece)
+  const [chosenVoice, setChosenVoice] = useState<{ pieceId: string; trackId: string } | null>(null);
+  const select = (id: string, trackId: string | null = null) => {
+    setChosenVoice(trackId === null ? null : { pieceId: id, trackId });
+    navigate({ page: "player", pieceId: id });
   };
 
   // A hash can name a piece that no longer exists (renamed in the config): ignore it, and don't
   // start loading before the list is known.
-  const current = pieces.data?.find((p) => p.id === selectedId && p.error == null) ?? null;
+  const current = pieces.data?.find((p) => p.id === pieceId && p.error == null) ?? null;
 
   return (
     <>
       {pieces.isPending && <p className="text-zinc-400">Loading pieces…</p>}
       {pieces.isError && <p className="text-red-400">Could not load pieces: {pieces.error.message}</p>}
-      {pieces.data && <PieceList pieces={pieces.data} selectedId={current?.id ?? null} onSelect={select} />}
-      {pieces.data && <ImportButton onImported={select} />}
-      {current && <PlayerPage key={current.id} summary={current} onDeleted={deselect} />}
+      {/* with a piece open, choosing another piece is in the header of the player; the list is for starting */}
+      {pieces.data && !current && <StartPage pieces={pieces.data} onChoose={select} />}
+      {pieces.data && current && (
+        <PlayerPage
+          key={current.id}
+          summary={current}
+          pieces={pieces.data}
+          onSelect={select}
+          initialVoice={chosenVoice?.pieceId === current.id ? chosenVoice.trackId : null}
+        />
+      )}
     </>
   );
 }

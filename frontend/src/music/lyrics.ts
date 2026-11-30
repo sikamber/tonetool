@@ -1,4 +1,24 @@
+import type { Measure } from "../api/types";
+import { melodyNotesFor } from "./melodyLyrics";
 import type { ScheduledNote, SectionSpan, Timeline } from "./timeline";
+
+/**
+ * What a voice sings in one bar, as a line of text: the first lyric line it has there, with the
+ * syllables of a word joined ("Mor-" "ning" is "Morning"). "" if it sings no words.
+ */
+export function barLyrics(measure: Pick<Measure, "voices">, trackId: string): string {
+  const lines = new Map<string, { text: string; open: boolean }>(); // by lyric line; `open`: the word goes on
+  for (const note of measure.voices?.[trackId]?.notes ?? []) {
+    for (const lyric of note.lyrics ?? []) {
+      const line = lines.get(lyric.number) ?? { text: "", open: false };
+      line.text += (line.open || line.text === "" ? "" : " ") + lyric.text;
+      line.open = lyric.syllabic === "begin" || lyric.syllabic === "middle";
+      lines.set(lyric.number, line);
+    }
+  }
+  const first = [...lines.keys()].sort((x, y) => Number(x) - Number(y) || x.localeCompare(y))[0];
+  return first === undefined ? "" : lines.get(first)!.text;
+}
 
 /** One sung syllable, with when its note starts and stops (seconds, at the timeline's tempo). */
 export interface LyricSyllable {
@@ -14,7 +34,14 @@ export interface LyricWord {
 
 export interface LyricLine {
   section: SectionSpan;
+  /** What this voice sings in the line; empty if it rests through the bars the line covers. */
   words: LyricWord[];
+  /** What the melody voice sings in the same bars, where it is not the same words; empty if there is nothing to show. */
+  melody: LyricWord[];
+  /** The voice the `melody` words are sung by. */
+  melodyTrackId: string | null;
+  /** Which stretch of bars between line starts this line is (counted over the whole performance). */
+  group: number;
 }
 
 export interface SectionLyrics {
@@ -22,21 +49,22 @@ export interface SectionLyrics {
   lines: LyricLine[];
 }
 
-/** Sentence-ending punctuation, after which a new line begins. */
-const LINE_END = /[.!?]["')»]?$/;
-
 /**
  * The lyrics of one voice, laid out for reading: per section, in lines of words made of syllables.
  *
  * Which syllable sounds where comes from the timeline (it already knows which lyric line each
- * section sings). A score has no line breaks, so lines are guessed: a new line starts after a word
- * that ends a sentence (. ! ?) and where the voice rests for a beat or more before the next syllable.
+ * section sings). Where a line of text starts is stored on the measures (`Measure.line_start`: the
+ * score's own system breaks, or every few bars, and editable): a section starts a line, and so does
+ * the first syllable in each bar marked as starting one. A word is never split across lines.
+ *
+ * Where the melody voice (`Measure.melody`) sings other words than this voice (which may be humming
+ * "du"), a line also carries those words as `melody`, to be shown with it, and a line in which this
+ * voice rests but the melody voice sings is one with `words` empty.
  */
 export class LyricsView {
   readonly sections: readonly SectionLyrics[];
-  /** Every line of every section, in performance order. */
-  readonly lines: readonly LyricLine[];
   private readonly syllables: readonly LyricSyllable[];
+  private readonly groups = new Map<number, number>(); // performed bar -> its line group
 
   constructor(
     private readonly timeline: Timeline,
@@ -44,14 +72,32 @@ export class LyricsView {
   ) {
     const sections: SectionLyrics[] = [];
     const all: LyricSyllable[] = [];
+    const melody = melodyNotesFor(timeline, trackId);
+    let group = -1;
+    for (const span of timeline.spans) {
+      if (span.lineStart || timeline.spans[span.position - 1]?.sectionId !== span.sectionId) group += 1; // a section starts a line too
+      this.groups.set(span.position, group);
+    }
     for (const section of timeline.sections) {
       const notes = timeline.notes.filter((n) => n.trackId === trackId && n.sectionId === section.id && n.syllable);
       if (notes.length === 0) continue;
-      sections.push({ section, lines: this.layOut(notes, section) });
+      const lines = new Map(this.layOut(notes, section).map((line) => [line.group, line]));
+      const theirs = new Map<number, ScheduledNote[]>(); // the melody voice's notes by line
+      for (const [position, found] of melody) {
+        if (timeline.spans[position]!.sectionId !== section.id) continue;
+        const key = this.groups.get(position)!;
+        theirs.set(key, [...(theirs.get(key) ?? []), ...found]);
+      }
+      for (const [key, found] of theirs) {
+        const line = lines.get(key) ?? { section, words: [], melody: [], melodyTrackId: null, group: key };
+        line.melody = this.joinWords(found);
+        line.melodyTrackId = found[0]!.trackId;
+        lines.set(key, line);
+      }
+      sections.push({ section, lines: [...lines.values()].sort((a, b) => a.group - b.group) });
       all.push(...sections.at(-1)!.lines.flatMap((l) => l.words.flatMap((w) => w.syllables)));
     }
     this.sections = sections;
-    this.lines = sections.flatMap((s) => s.lines);
     this.syllables = all;
   }
 
@@ -71,13 +117,16 @@ export class LyricsView {
     return low === 0 ? null : this.syllables[low - 1]!;
   }
 
-  /** Index in `lines` of the line being sung at `seconds`: the last one that has started (0 before the first). */
-  lineIndexAt(seconds: number): number {
+  /**
+   * Index in `sections` of the section being sung at `seconds`: the last one that has started (0
+   * before the first). A voice that rests through a section keeps showing the one before.
+   */
+  sectionIndexAt(seconds: number): number {
     let low = 0;
-    let high = this.lines.length;
+    let high = this.sections.length;
     while (low < high) {
       const mid = (low + high) >> 1;
-      if (this.lines[mid]!.words[0]!.syllables[0]!.startSec <= seconds) low = mid + 1;
+      if (this.sections[mid]!.section.startSec <= seconds) low = mid + 1;
       else high = mid;
     }
     return Math.max(0, low - 1);
@@ -85,7 +134,7 @@ export class LyricsView {
 
   private layOut(notes: ScheduledNote[], section: SectionSpan): LyricLine[] {
     const lines: LyricLine[] = [];
-    let line: LyricLine = { section, words: [] };
+    let line: LyricLine | null = null;
     let word: LyricWord | null = null;
     let previous: ScheduledNote | null = null;
     for (const note of notes) {
@@ -97,23 +146,33 @@ export class LyricsView {
       if (word && previous?.syllable?.continues) {
         word.syllables.push(syllable); // the word goes on
       } else {
-        if (previous && this.startsNewLine(previous, note, line)) {
+        if (line === null || (previous && this.startsNewLine(previous, note))) {
+          line = { section, words: [], melody: [], melodyTrackId: null, group: this.groups.get(note.position)! };
           lines.push(line);
-          line = { section, words: [] };
         }
         word = { syllables: [syllable] };
         line.words.push(word);
       }
       previous = note;
     }
-    if (line.words.length > 0) lines.push(line);
     return lines;
   }
 
-  private startsNewLine(previous: ScheduledNote, next: ScheduledNote, line: LyricLine): boolean {
-    const lastWord = line.words.at(-1)!.syllables.map((s) => s.text).join("");
-    if (LINE_END.test(lastWord)) return true;
-    const rest = next.startSec - (previous.startSec + previous.durationSec);
-    return rest >= this.timeline.spanAt(next.startSec).beatSecs - 1e-6;
+  /** Notes with syllables as words: the syllables of a word that goes on are put together. */
+  private joinWords(notes: readonly ScheduledNote[]): LyricWord[] {
+    const result: LyricWord[] = [];
+    let open = false;
+    for (const note of notes) {
+      const syllable = { text: note.syllable!.text, startSec: note.startSec, endSec: note.startSec + note.durationSec };
+      if (open) result.at(-1)!.syllables.push(syllable);
+      else result.push({ syllables: [syllable] });
+      open = note.syllable!.continues;
+    }
+    return result;
+  }
+
+  /** The first syllable in a bar that starts a line, where the previous syllable was in another bar. */
+  private startsNewLine(previous: ScheduledNote, next: ScheduledNote): boolean {
+    return next.position !== previous.position && this.timeline.spans[next.position]!.lineStart;
   }
 }

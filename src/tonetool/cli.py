@@ -28,13 +28,17 @@ def cmd_import(args: argparse.Namespace) -> None:
 
 def _show(piece: Piece) -> None:
     """Print tracks, sections, playback order, and any warnings for a piece."""
-    key = f", key {piece.key.name}" if piece.key else ""
-    print(f"{piece.title}: {len(piece.measures)} measures, {len(piece.tracks)} tracks{key}")
+    print(f"{piece.title}: {len(piece.measures)} measures, {len(piece.tracks)} tracks")
     for track in piece.tracks:
         count = sum(len(v.notes) for v in piece.voice_measures(track.id))
         print(f"  track {track.id:8} {track.label} [{track.voice.value}] {count} notes")
     tempos = [f"{m.tempo:g} from bar {m.number}" for m in piece.measures if m.tempo is not None]
     print(f"  tempo (quarter-note BPM): {', '.join(tempos)}")
+    keys = [f"{m.key.name} from bar {m.number}" for m in piece.measures if m.key is not None]
+    print(f"  key: {', '.join(keys) or 'none'}")
+    labels = {t.id: t.label for t in piece.tracks}
+    melodies = [f"{labels[m.melody]} from bar {m.number}" for m in piece.measures if m.melody is not None]
+    print(f"  melody: {', '.join(melodies) or 'none'}")
     for section in piece.sections:
         bars = section.describe(piece.measures)
         lyrics = f", lyric line {section.lyric_number}" if section.lyric_number else ""

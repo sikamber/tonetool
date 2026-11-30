@@ -219,3 +219,46 @@ describe("describeSection", () => {
     expect(describeSection(piece, piece.sections[1]!)).toBe("1-2, 4");
   });
 });
+
+describe("beats", () => {
+  it("has a beat every quarter in 4/4, accented on the first of each performed bar", () => {
+    const t = build(makePiece({ bars: [whole(60), whole(62)], sections: [[[0, 1]], [[1, 1]]] })); // 120 bpm: bars are 2 s
+    expect(t.beats.map((b) => [b.startSec, b.accent])).toEqual(
+      [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5].map((sec, i) => [sec, i % 4 === 0]),
+    );
+  });
+
+  it("follows the tempo scale", () => {
+    const t = build(makePiece({ bars: [whole(60)], sections: [[[0, 0]]] }), 0.5);
+    expect(t.beats.map((b) => b.startSec)).toEqual([0, 1, 2, 3]);
+  });
+});
+
+describe("keys", () => {
+  const K = (tonic: string, mode: "major" | "minor") => ({ tonic, mode });
+
+  const name = (key: { tonic: string; mode: string } | null) => key && `${key.tonic} ${key.mode}`;
+
+  it("keeps a key until a later bar sets another, like a tempo", () => {
+    const t = build(
+      makePiece({
+        bars: [{ ...whole(60), key: K("C", "major") }, whole(62), { ...whole(64), key: K("A", "minor") }, whole(65)],
+        sections: [[[0, 0]], [[1, 1]], [[2, 2]], [[3, 3]]],
+      }),
+    );
+    expect(t.spans.map((s) => name(s.key))).toEqual(["C major", "C major", "A minor", "A minor"]);
+    expect(t.sections.map((s) => name(s.key))).toEqual(["C major", "C major", "A minor", "A minor"]);
+  });
+
+  it("can change within a section, and follows the notated order wherever the performance jumps", () => {
+    const bars = [whole(60), { ...whole(62), key: K("D", "major") }, whole(64)];
+    const t = build(makePiece({ bars, sections: [[[0, 2]], [[0, 0]]] }));
+    expect(t.spans.map((s) => s.key?.tonic ?? null)).toEqual([null, "D", "D", null]); // bar 1 is before the mark in the score
+    expect(t.sections.map((s) => s.key?.tonic ?? null)).toEqual([null, null]);
+  });
+
+  it("has no key before the first one is set", () => {
+    const t = build(makePiece({ bars: [whole(60), { ...whole(62), key: K("D", "major") }], sections: [[[0, 0]], [[1, 1]]] }));
+    expect(t.sections.map((s) => s.key?.tonic ?? null)).toEqual([null, "D"]);
+  });
+});

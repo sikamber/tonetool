@@ -10,6 +10,14 @@ export interface BarSpec {
   notes: Record<string, NoteSpec[]>; // track id -> notes
   tempo?: number;
   beats?: [number, number]; // [beats per bar, beat unit]
+  /** A line of lyrics starts here (default: only the first bar does). */
+  lineStart?: boolean;
+  /** Chord symbols over this bar: [offset in quarter notes, symbol]. */
+  chords?: [number, string][];
+  /** The key from this bar on (a mark: it stays until another bar sets one). */
+  key?: Key;
+  /** The id of the voice that carries the main lyrics from this bar on. */
+  melody?: string;
 }
 
 /** Builds a Piece for tests: 4/4 bars unless a bar says otherwise; sections as [start, end][] lists. */
@@ -19,17 +27,15 @@ export function makePiece(opts: {
   sections: [number, number][][];
   /** The lyric line each section sings, by section index (omitted or null: none). */
   lyricNumbers?: (string | null)[];
-  key?: Key | null;
   tempo?: number;
 }): Piece {
   const tracks = opts.tracks ?? ["T0"];
   let start = 0;
   return {
-    schema_version: 3,
+    schema_version: 11,
     title: "Test",
     source_file: "test.musicxml",
     xml_sha256: "",
-    key: opts.key ?? null,
     tracks: tracks.map((id) => ({ id, label: id, voice: "other" })),
     sections: opts.sections.map((segments, i) => ({
       id: `s${i + 1}`,
@@ -47,6 +53,10 @@ export function makePiece(opts: {
         start,
         length,
         tempo: bar.tempo ?? (index === 0 ? (opts.tempo ?? 120) : null),
+        line_start: bar.lineStart ?? index === 0,
+        key: bar.key ?? null,
+        melody: bar.melody ?? null,
+        chords: (bar.chords ?? []).map(([offset, symbol]) => ({ offset, symbol })),
         beats_per_bar: beats,
         beat_unit: unit,
         voices: Object.fromEntries(

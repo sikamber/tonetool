@@ -1,13 +1,20 @@
 import { useRef, type ReactNode } from "react";
 
-/** A button that opens the file dialog for a score and hands the chosen file over. */
+export const SCORE_FILES = ".musicxml,.xml,.mxl";
+export const PIECE_FILES = ".json,.zip";
+
+/** A button that opens the file dialog (for scores unless `accept` says otherwise) and hands over the chosen files. */
 export function FilePicker({
-  onFile,
+  onFiles,
+  accept = SCORE_FILES,
+  multiple = false,
   disabled,
   className,
   children,
 }: {
-  onFile: (file: File) => void;
+  onFiles: (files: File[]) => void;
+  accept?: string;
+  multiple?: boolean;
   disabled?: boolean;
   className?: string;
   children: ReactNode;
@@ -18,12 +25,13 @@ export function FilePicker({
       <input
         ref={input}
         type="file"
-        accept=".musicxml,.xml,.mxl"
+        accept={accept}
+        multiple={multiple}
         hidden
         onChange={(e) => {
-          const file = e.target.files?.[0];
+          const files = [...(e.target.files ?? [])];
           e.target.value = ""; // so choosing the same file again still fires
-          if (file) onFile(file);
+          if (files.length > 0) onFiles(files);
         }}
       />
       <button type="button" disabled={disabled} className={className} onClick={() => input.current?.click()}>

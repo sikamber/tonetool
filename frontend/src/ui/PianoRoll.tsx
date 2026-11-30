@@ -1,15 +1,54 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Piece } from "../api/types";
-import { usePlayerState } from "../audio/hooks";
-import type { Player } from "../audio/player";
-import { KeyColors } from "../music/keyColors";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { usePlaybackPosition, usePlayerState } from "../audio/hooks";
+import { keyLabel } from "../music/key";
 import { PianoRollLayout } from "../music/pianoRoll";
-import { HEADER_HEIGHT, LABEL_WIDTH, PianoRollPainter } from "./pianoRollPainter";
+import { useFocusVoice } from "./focusVoice";
+import type { PanelProps } from "./panels";
+import { DEFAULT_ROLL_OPTIONS, footerHeight, headerHeight, LABEL_WIDTH, PianoRollPainter, type RollOptions } from "./pianoRollPainter";
+import { useSettings } from "./settings";
+import { CheckSetting, SettingsMenu } from "./SettingsMenu";
 
-const ROW_HEIGHT = 10;
-const MAX_HEIGHT = 340;
+/** `zoom` is pixels per second, `rowHeight` pixels per semitone (the vertical zoom). */
+const DEFAULT_SETTINGS = { zoom: 60, rowHeight: 10, follow: true, ...DEFAULT_ROLL_OPTIONS };
+
+/**
+ * The roll takes the height that is left in the window below where it starts (the sections and the lyrics
+ * are above it), less the legend under it and the playback bar over the bottom of the window, so that
+ * zooming in scrolls inside the roll instead of making the page longer. Never less than this, so on a
+ * small window the roll is still usable and the page scrolls.
+ */
+const SPACE_BELOW = 145;
+const MIN_HEIGHT = 300;
 /** Keep the playhead in the left part of the view: scroll when it passes this fraction. */
 const FOLLOW_EDGE = 0.85;
+
+/**
+ * The height the element may have so that it ends within the window: what is left of the window's height
+ * below the element's place on the page (which does not depend on how far the page is scrolled), less
+ * `SPACE_BELOW`. Kept up to date when the window is resized and when anything above moves the element.
+ */
+function useAvailableHeight(ref: RefObject<HTMLElement | null>): number {
+  const [available, setAvailable] = useState(MIN_HEIGHT);
+  useLayoutEffect(() => {
+    const update = () => {
+      const el = ref.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY; // where it starts on the page
+      const height = Math.max(MIN_HEIGHT, Math.floor(window.innerHeight - top - SPACE_BELOW));
+      setAvailable((previous) => (previous === height ? previous : height));
+    };
+    update();
+    window.addEventListener("resize", update);
+    // things above it change size (the sections wrap, another voice has a taller lyrics box)
+    const observer = new ResizeObserver(update);
+    observer.observe(document.body);
+    return () => {
+      window.removeEventListener("resize", update);
+      observer.disconnect();
+    };
+  }, [ref]);
+  return available;
+}
 
 /**
  * A piano roll of the piece in performed order: time to the right, pitch up, each note coloured by
@@ -18,24 +57,43 @@ const FOLLOW_EDGE = 0.85;
  * Only the visible window is painted on a canvas of the size of the view, so a long piece never
  * needs a huge canvas. While playing, the canvas is repainted every frame for a smooth playhead.
  */
-export function PianoRoll({ piece, player }: { piece: Piece; player: Player }) {
+export function PianoRoll({ piece, player }: PanelProps) {
+  const { focus } = useFocusVoice(piece);
   const state = usePlayerState(player);
   const timeline = player.getTimeline();
-  const colors = useMemo(() => new KeyColors(piece.key), [piece.key]);
-  const [pixelsPerSecond, setPixelsPerSecond] = useState(60);
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const [follow, setFollow] = useState(true);
-
-  const visible = useMemo(() => new Set(piece.tracks.map((t) => t.id).filter((id) => !hidden.has(id))), [piece.tracks, hidden]);
-  const layout = useMemo(
-    () => new PianoRollLayout(timeline, colors, { pixelsPerSecond, rowHeight: ROW_HEIGHT, visibleTracks: visible }),
-    [timeline, colors, pixelsPerSecond, visible],
+  const { seconds } = usePlaybackPosition(player);
+  const [settings, change] = useSettings("tonetool.pianoRoll", DEFAULT_SETTINGS);
+  const { zoom: pixelsPerSecond, rowHeight, follow } = settings;
+  const { showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords } = settings;
+  const options = useMemo<RollOptions>(
+    () => ({ showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords }),
+    [showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords],
   );
-  const painter = useMemo(() => new PianoRollPainter(layout, colors), [layout, colors]);
+  const header = headerHeight(options);
+
+  const layout = useMemo(
+    () => new PianoRollLayout(timeline, { pixelsPerSecond, rowHeight }),
+    [timeline, pixelsPerSecond, rowHeight],
+  );
+  const painter = useMemo(() => new PianoRollPainter(layout), [layout]);
   const muted = useMemo(() => new Set(state.voices.filter((v) => v.muted).map((v) => v.trackId)), [state.voices]);
 
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const available = useAvailableHeight(scroller);
+
+  // Show where the voice in focus sings: scroll up or down so that the middle of its pitches is in the middle
+  // of the roll, when the voice or the vertical zoom changes (not on every change of the layout, which would
+  // undo the person's own scrolling).
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const pitches = layout.pitchesOf(focus);
+    if (!el || !pitches) return;
+    const rowsHeight = el.clientHeight - header - footerHeight(layout, options);
+    const middle = layout.yOfPitch(pitches.median) + layout.rowHeight / 2;
+    el.scrollTop = Math.max(0, middle - rowsHeight / 2);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, rowHeight]);
 
   const paint = useCallback(() => {
     const el = scroller.current;
@@ -59,9 +117,11 @@ export function PianoRoll({ piece, player }: { piece: Piece; player: Player }) {
       scrollLeft: el.scrollLeft,
       scrollTop: el.scrollTop,
       playheadSec: player.position,
+      focusTrack: focus,
       mutedTracks: muted,
+      options,
     });
-  }, [painter, player, muted]);
+  }, [painter, player, muted, focus, options]);
 
   /** Scroll sideways so the playhead is in view (when following). */
   const followPlayhead = useCallback(() => {
@@ -104,32 +164,17 @@ export function PianoRoll({ piece, player }: { piece: Piece; player: Player }) {
     if (x >= LABEL_WIDTH) player.seek(layout.xToTime(x - LABEL_WIDTH + el.scrollLeft));
   };
 
-  const toggle = (trackId: string) =>
-    setHidden((current) => {
-      const next = new Set(current);
-      if (!next.delete(trackId)) next.add(trackId);
-      return next;
-    });
-
+  // the legend is of the key in force where the music is now
+  const currentKey = timeline.spanAt(seconds).key;
+  const colors = layout.colorsAt(layout.timeToX(seconds));
   const legend = useMemo(() => colors.legend(), [colors]);
 
   return (
     <section>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h3 className="text-sm font-medium uppercase tracking-wide text-zinc-400">Piano roll</h3>
-        <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
-          {piece.tracks.map((track) => (
-            <button
-              key={track.id}
-              type="button"
-              aria-pressed={!hidden.has(track.id)}
-              onClick={() => toggle(track.id)}
-              className={`rounded-full border px-2 py-0.5 ${hidden.has(track.id) ? "border-zinc-800 text-zinc-600 line-through" : "border-zinc-600 text-zinc-200"}`}
-            >
-              {track.label}
-            </button>
-          ))}
-          <label className="flex items-center gap-2">
+        <SettingsMenu label="Piano roll settings">
+          <label className="flex items-center justify-between gap-3">
             Zoom
             <input
               type="range"
@@ -138,24 +183,39 @@ export function PianoRoll({ piece, player }: { piece: Piece; player: Player }) {
               max={200}
               step={10}
               value={pixelsPerSecond}
-              onChange={(e) => setPixelsPerSecond(Number(e.target.value))}
-              className="w-24"
+              onChange={(e) => change({ zoom: Number(e.target.value) })}
+              className="w-28"
             />
           </label>
-          <label className="flex items-center gap-1">
-            <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
-            Follow
+          <label className="flex items-center justify-between gap-3">
+            Vertical zoom
+            <input
+              type="range"
+              aria-label="Piano roll vertical zoom"
+              min={6}
+              max={24}
+              step={1}
+              value={rowHeight}
+              onChange={(e) => change({ rowHeight: Number(e.target.value) })}
+              className="w-28"
+            />
           </label>
-        </div>
+          <CheckSetting label="Follow the playhead" checked={follow} onChange={(checked) => change({ follow: checked })} />
+          <CheckSetting label="Show other voices" checked={showOtherVoices} onChange={(checked) => change({ showOtherVoices: checked })} />
+          <CheckSetting label="Colored notes" checked={coloredNotes} onChange={(checked) => change({ coloredNotes: checked })} />
+          <CheckSetting label="Show lyrics" checked={showLyrics} onChange={(checked) => change({ showLyrics: checked })} />
+          <CheckSetting label="Show melody lyrics" checked={showMelodyLyrics} onChange={(checked) => change({ showMelodyLyrics: checked })} />
+          <CheckSetting label="Show chords" checked={showChords} onChange={(checked) => change({ showChords: checked })} />
+        </SettingsMenu>
       </div>
 
       <div
         ref={scroller}
         onScroll={paint}
         className="overflow-auto rounded-lg border border-zinc-800 bg-zinc-950"
-        style={{ height: Math.min(HEADER_HEIGHT + layout.height, MAX_HEIGHT) }}
+        style={{ height: Math.min(header + layout.height + footerHeight(layout, options), available) }}
       >
-        <div style={{ width: LABEL_WIDTH + layout.width, minWidth: "100%", height: HEADER_HEIGHT + layout.height }}>
+        <div style={{ width: LABEL_WIDTH + layout.width, minWidth: "100%", height: header + layout.height + footerHeight(layout, options) }}>
           <canvas
             ref={canvas}
             role="img"
@@ -167,7 +227,7 @@ export function PianoRoll({ piece, player }: { piece: Piece; player: Player }) {
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px] text-zinc-400">
-        {colors.hasKey ? (
+        {!coloredNotes ? null : colors.hasKey ? (
           <>
             {legend.map((color) => (
               <span
@@ -178,10 +238,12 @@ export function PianoRoll({ piece, player }: { piece: Piece; player: Player }) {
                 {color.syllable}
               </span>
             ))}
-            <span className="ml-2 text-zinc-500">Notes outside the key are outlined. Darker = lowered step.</span>
+            <span className="ml-2 text-zinc-500">
+              {keyLabel(currentKey)}. Notes outside the key are outlined. Darker = lowered step.
+            </span>
           </>
         ) : (
-          <span className="text-zinc-500">No key is set. Set one in Edit to colour the notes by scale degree.</span>
+          <span className="text-zinc-500">No key is set. Set one on a bar in Edit to colour the notes by scale degree.</span>
         )}
       </div>
     </section>

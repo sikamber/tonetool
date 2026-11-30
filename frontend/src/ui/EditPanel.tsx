@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { useSavePiece } from "../api/hooks";
 import { formatRanges, parseRanges, PieceDraft, sameSegments, VOICE_KINDS } from "../music/pieceDraft";
-import { TONICS } from "../music/key";
 import { describeSection } from "../music/sections";
-import type { Mode, Section, VoiceKind } from "../api/types";
+import type { Section, VoiceKind } from "../api/types";
 import { buttonClass } from "./FilePicker";
+import { KeyField } from "./KeyField";
+import { MelodyField } from "./MelodyField";
+import { TempoField } from "./TempoField";
 
 const input = "rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm";
 
@@ -15,7 +17,7 @@ interface Props {
   onChange: (draft: PieceDraft) => void;
 }
 
-/** Edit a piece's title, voices and sections. Changes show in the player at once; Save stores them. */
+/** Edit a piece's title, voices, sections and bars (tempo, key, melody voice, lyric lines). Changes show in the player at once; Save stores them. */
 export function EditPanel({ pieceId, draft, onChange }: Props) {
   const save = useSavePiece(pieceId);
   const errors = save.error instanceof ApiError ? save.error.messages : save.error ? [save.error.message] : [];
@@ -59,11 +61,6 @@ export function EditPanel({ pieceId, draft, onChange }: Props) {
       </label>
 
       <div>
-        <h4 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">Key</h4>
-        <KeyPicker draft={draft} onChange={onChange} />
-      </div>
-
-      <div>
         <h4 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">Voices</h4>
         <ul className="space-y-2">
           {piece.tracks.map((track) => (
@@ -105,6 +102,8 @@ export function EditPanel({ pieceId, draft, onChange }: Props) {
           Add section
         </button>
       </div>
+
+      <BarList draft={draft} onChange={onChange} />
     </section>
   );
 }
@@ -135,6 +134,8 @@ function SectionRow({
   const lines = draft.availableLyricNumbers(section.id);
   const lyric = section.lyric_number ?? "";
   const printed = describeSection(piece, section);
+  const first = section.segments[0]?.start ?? 0;
+  const printedFirst = piece.measures[first]?.number ?? first + 1;
   const typed = formatRanges(section.segments);
   const last = piece.sections.length - 1;
 
@@ -191,6 +192,27 @@ function SectionRow({
             {lyric && !lines.includes(lyric) && <option value={lyric}>line {lyric} (not in these bars)</option>}
           </select>
         </label>
+        <label className="flex items-center gap-2" title="The tempo mark of the section's first bar; the tempo goes on until the next mark">
+          Tempo at bar {printedFirst}
+          <TempoField
+            label={`${section.name} tempo`}
+            value={draft.tempos[first] ?? 0}
+            marked={piece.measures[first]?.tempo != null}
+            required={first === 0}
+            onChange={(tempo) => onChange(draft.setMeasure(first, { tempo }))}
+          />
+          <span>BPM</span>
+        </label>
+        <label className="flex items-center gap-2" title="The key mark of the section's first bar; the key goes on until the next mark">
+          Key at bar {printedFirst}
+          <KeyField
+            label={`${section.name} key`}
+            value={draft.keys[first] ?? null}
+            before={draft.keyBefore(first)}
+            marked={piece.measures[first]?.key != null}
+            onChange={(key) => onChange(draft.setMeasure(first, { key }))}
+          />
+        </label>
         <span
           className={`rounded-full border px-2 py-0.5 ${section.source === "user" ? "border-amber-400/50 text-amber-300" : "border-zinc-700"}`}
           title={section.source === "user" ? "Set by a person" : "Suggested from the score"}
@@ -202,38 +224,66 @@ function SectionRow({
   );
 }
 
-/** Tonic and mode of the piece's key; "not set" clears it. */
-function KeyPicker({ draft, onChange }: { draft: PieceDraft; onChange: (draft: PieceDraft) => void }) {
-  const key = draft.piece.key ?? null;
-  const tonics: readonly string[] = key && !TONICS.some((t) => t === key.tonic) ? [...TONICS, key.tonic] : TONICS;
+/**
+ * Every bar of the score, one to a row, with its tempo, key and melody voice and whether a lyric line
+ * starts there. A tempo, key or melody mark sits on one bar and goes on until the next, so a bar either
+ * has a mark (bright) or shows the one it inherits (dim). These are the values the piece stores, and
+ * what the player uses; the tempo slider in the player only scales the tempo. The melody list shows what
+ * each voice sings in the bar, which also tells you who has the words.
+ */
+function BarList({ draft, onChange }: { draft: PieceDraft; onChange: (draft: PieceDraft) => void }) {
+  const { piece } = draft;
+  const tempos = draft.tempos;
+  const marks = piece.measures.filter((m) => m.tempo != null).length;
+  const keyMarks = piece.measures.filter((m) => m.key != null).length;
+  const melodyMarks = piece.measures.filter((m) => m.melody != null).length;
+  const lines = piece.measures.filter((m) => m.line_start).length;
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <select
-        aria-label="Key tonic"
-        value={key?.tonic ?? ""}
-        onChange={(e) =>
-          onChange(draft.setKey(e.target.value ? { tonic: e.target.value, mode: key?.mode ?? "major" } : null))
-        }
-        className={input}
-      >
-        <option value="">not set</option>
-        {tonics.map((tonic) => (
-          <option key={tonic} value={tonic}>
-            {tonic}
-          </option>
+    <details>
+      <summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-zinc-500">
+        Bars{" "}
+        <span className="normal-case text-zinc-600">
+          ({marks} tempo {marks === 1 ? "mark" : "marks"}, {keyMarks} key {keyMarks === 1 ? "mark" : "marks"}, {melodyMarks} melody{" "}
+          {melodyMarks === 1 ? "mark" : "marks"}, {lines} lyric {lines === 1 ? "line" : "lines"})
+        </span>
+      </summary>
+      <ul className="mt-3 flex flex-col gap-1">
+        {piece.measures.map((measure, i) => (
+          <li key={measure.index} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+            <span className="w-14 text-right font-mono">bar {measure.number}</span>
+            <TempoField
+              label={`Tempo of bar ${measure.number}`}
+              value={tempos[i] ?? 0}
+              marked={measure.tempo != null}
+              required={i === 0}
+              onChange={(tempo) => onChange(draft.setMeasure(i, { tempo }))}
+            />
+            <span>BPM</span>
+            <KeyField
+              label={`Key at bar ${measure.number}`}
+              value={draft.keys[i] ?? null}
+              before={draft.keyBefore(i)}
+              marked={measure.key != null}
+              onChange={(key) => onChange(draft.setMeasure(i, { key }))}
+            />
+            <MelodyField
+              draft={draft}
+              index={i}
+              label={`Melody voice at bar ${measure.number}`}
+              onChange={(melody) => onChange(draft.setMeasure(i, { melody }))}
+            />
+            <label className="ml-auto flex items-center gap-1" title="A new line of lyrics starts at this bar">
+              <input
+                type="checkbox"
+                aria-label={`Lyric line starts at bar ${measure.number}`}
+                checked={measure.line_start}
+                onChange={(e) => onChange(draft.setMeasure(i, { line_start: e.target.checked }))}
+              />
+              line
+            </label>
+          </li>
         ))}
-      </select>
-      <select
-        aria-label="Key mode"
-        value={key?.mode ?? "major"}
-        disabled={key === null}
-        onChange={(e) => key && onChange(draft.setKey({ ...key, mode: e.target.value as Mode }))}
-        className={`${input} disabled:opacity-50`}
-      >
-        <option value="major">major</option>
-        <option value="minor">minor</option>
-      </select>
-      <span className="text-xs text-zinc-500">Suggested from the score when it is imported; used to colour the piano roll.</span>
-    </div>
+      </ul>
+    </details>
   );
 }

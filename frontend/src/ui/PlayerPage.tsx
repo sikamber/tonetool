@@ -1,128 +1,76 @@
-import { useState } from "react";
-import { ApiError } from "../api/client";
-import { useDeletePiece, usePiece, useReplaceScore } from "../api/hooks";
+import { Fragment, useEffect, useRef } from "react";
+import { usePiece } from "../api/hooks";
 import type { Piece, PieceSummary } from "../api/types";
 import { usePlayer } from "../audio/hooks";
-import { keyLabel } from "../music/key";
-import { PieceDraft } from "../music/pieceDraft";
-import { EditPanel } from "./EditPanel";
-import { ExportPanel } from "./ExportPanel";
-import { buttonClass, FilePicker } from "./FilePicker";
-import { LyricsPane } from "./LyricsPane";
-import { PianoRoll } from "./PianoRoll";
-import { SectionStrip } from "./SectionStrip";
+import { Mixes } from "../audio/mixes";
+import type { Player } from "../audio/player";
+import { FocusVoiceProvider, useFocusVoice } from "./focusVoice";
+import { PLAYBACK_PANELS } from "./panels";
+import { PieceHeader } from "./PieceHeader";
 import { TransportBar } from "./TransportBar";
-import { VoiceMixer } from "./VoiceMixer";
 
 interface Props {
   summary: PieceSummary;
-  /** Called after the piece was deleted. */
-  onDeleted: () => void;
+  /** Every piece, for choosing another one from the header. */
+  pieces: readonly PieceSummary[];
+  /** Go to another piece, with this voice in focus. */
+  onSelect: (id: string, trackId: string | null) => void;
+  /** The voice to start with (chosen along with this piece), else the first. */
+  initialVoice: string | null;
 }
 
-export function PlayerPage({ summary, onDeleted }: Props) {
+export function PlayerPage({ summary, pieces, onSelect, initialVoice }: Props) {
   const piece = usePiece(summary.id);
   if (piece.isPending) return <p className="text-zinc-400">Loading…</p>;
   if (piece.isError) return <p className="text-red-400">Could not load piece: {piece.error.message}</p>;
-  return <PieceView piece={piece.data} summary={summary} onDeleted={onDeleted} />;
+  return <PieceView piece={piece.data} {...{ summary, pieces, onSelect, initialVoice }} />;
 }
 
-function PieceView({ piece, summary, onDeleted }: Props & { piece: Piece }) {
-  const [draft, setDraft] = useState(() => PieceDraft.from(piece));
-  const [editing, setEditing] = useState(false);
-  // When the stored piece changes (saved, or its score replaced) the draft starts again from it.
-  if (draft.saved !== piece) setDraft(PieceDraft.from(piece));
-
-  const player = usePlayer(draft.piece);
-  if (!player) return null;
-  const shown = draft.piece;
-
-  return (
-    <main className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-medium">
-          {shown.title}
-          {shown.key && <span className="ml-3 text-sm font-normal text-zinc-400">{keyLabel(shown.key)}</span>}
-        </h2>
-        <PieceToolbar
-          summary={summary}
-          editing={editing}
-          dirty={draft.dirty}
-          onToggleEdit={() => setEditing((on) => !on)}
-          onDeleted={onDeleted}
-        />
-      </div>
-      <TransportBar player={player} />
-      <SectionStrip piece={shown} player={player} />
-      <LyricsPane piece={shown} player={player} />
-      <PianoRoll piece={shown} player={player} />
-      <VoiceMixer piece={shown} player={player} />
-      <ExportPanel piece={shown} player={player} />
-      {editing && <EditPanel pieceId={summary.id} draft={draft} onChange={setDraft} />}
-      {shown.warnings && shown.warnings.length > 0 && (
-        <ul className="text-xs text-amber-300/80">
-          {shown.warnings.map((w) => (
-            <li key={w}>⚠ {w}</li>
-          ))}
-        </ul>
-      )}
-    </main>
-  );
-}
-
-function PieceToolbar({
-  summary,
-  editing,
-  dirty,
-  onToggleEdit,
-  onDeleted,
-}: {
-  summary: PieceSummary;
-  editing: boolean;
-  dirty: boolean;
-  onToggleEdit: () => void;
-  onDeleted: () => void;
-}) {
-  const replace = useReplaceScore(summary.id);
-  const remove = useDeletePiece(summary.id);
-  const messages = [replace.error, remove.error].flatMap((e) => (e instanceof ApiError ? e.messages : e ? [e.message] : []));
-
-  const confirmReplace = (file: File) => {
-    const warning = dirty ? "You have unsaved changes; they will be lost. " : "";
-    if (confirm(`${warning}Replace this piece's score with ${file.name}? Sections, title and voice labels are kept.`)) {
-      replace.mutate(file);
+/**
+ * The mix and the voice in focus: a new piece starts with the predominant mix around the voice (that voice
+ * at full volume, the others quiet), and when another voice is put in focus the mix goes with it, as
+ * long as it is still one of the shortcut mixes around the old voice (see `Mixes.matching`): predominant
+ * stays predominant, stereo stays stereo. A mix that has been adjusted by hand is left alone.
+ */
+function MixFollowsVoice({ piece, player }: { piece: Piece; player: Player }) {
+  const { focus } = useFocusVoice(piece);
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    const mixes = new Mixes(piece.tracks.map((t) => t.id));
+    if (previous.current === null) {
+      player.setVoices(mixes.settings("prominent", focus));
+    } else if (previous.current !== focus) {
+      const kind = mixes.matching(player.getState().voices, previous.current);
+      if (kind) player.setVoices(mixes.settings(kind, focus));
     }
-  };
+    previous.current = focus;
+    // the piece's voices do not change while it is open; only the focus matters here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player, focus]);
+  return null;
+}
+
+function PieceView({ piece, summary, pieces, onSelect, initialVoice }: Props & { piece: Piece }) {
+  const player = usePlayer(piece);
+  if (!player) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button type="button" aria-pressed={editing} className={buttonClass} onClick={onToggleEdit}>
-        {editing ? "Close editor" : "Edit"}
-      </button>
-      <FilePicker className={buttonClass} disabled={replace.isPending} onFile={confirmReplace}>
-        {replace.isPending ? "Reading score…" : "Replace score…"}
-      </FilePicker>
-      {summary.origin === "library" && (
-        <button
-          type="button"
-          disabled={remove.isPending}
-          className={`${buttonClass} hover:border-red-400 hover:text-red-300`}
-          onClick={() => {
-            if (confirm(`Delete "${summary.title}"? It is moved to the library's .trash folder.`)) {
-              remove.mutate(undefined, { onSuccess: onDeleted });
-            }
-          }}
-        >
-          Delete
-        </button>
-      )}
-      {messages.length > 0 && (
-        <ul role="alert" className="basis-full space-y-1 text-sm text-red-400">
-          {messages.map((m) => (
-            <li key={m}>{m}</li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <FocusVoiceProvider key={summary.id} initial={initialVoice}>
+      <MixFollowsVoice piece={piece} player={player} />
+      <TransportBar piece={piece} player={player} />
+      <main className="space-y-6 pb-20">
+        <PieceHeader piece={piece} pieces={pieces} selectedId={summary.id} onSelect={onSelect} />
+        {PLAYBACK_PANELS.map((panel) => (
+          <Fragment key={panel.id}>{panel.render({ piece, player })}</Fragment>
+        ))}
+        {piece.warnings && piece.warnings.length > 0 && (
+          <ul className="text-xs text-amber-300/80">
+            {piece.warnings.map((w) => (
+              <li key={w}>⚠ {w}</li>
+            ))}
+          </ul>
+        )}
+      </main>
+    </FocusVoiceProvider>
   );
 }

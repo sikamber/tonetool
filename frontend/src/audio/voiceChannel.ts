@@ -1,5 +1,5 @@
 import type { Piece } from "../api/types";
-import { DEFAULT_INSTRUMENT_ID, instrumentById, type Instrument, type NoteEvent } from "./instruments";
+import { DEFAULT_INSTRUMENT_ID, instrumentById, type InstrumentVoice, type NoteEvent } from "./instruments";
 
 export interface VoiceSettings {
   trackId: string;
@@ -24,16 +24,16 @@ export function defaultVoices(piece: Piece): VoiceSettings[] {
 const SMOOTHING = 0.01;
 
 /**
- * One voice's signal path: notes -> session gain -> volume -> pan -> destination.
+ * One voice's signal path: instrument -> volume -> pan -> destination.
  *
- * The session gain exists so that notes already scheduled can be silenced instantly when playback
- * stops or jumps: `restart()` fades out the old session and begins a fresh one.
+ * The instrument is created once and lives as long as the channel (or until another instrument is
+ * chosen); `restart()` releases whatever is sounding or scheduled, so playback can stop or jump.
  */
 export class VoiceChannel {
   private readonly volume: GainNode;
   private readonly panner: StereoPannerNode;
-  private session: GainNode;
-  private instrument: Instrument;
+  private instrumentId: string;
+  private voice: InstrumentVoice;
 
   constructor(
     private readonly ctx: BaseAudioContext,
@@ -43,14 +43,20 @@ export class VoiceChannel {
     this.volume = ctx.createGain();
     this.panner = ctx.createStereoPanner();
     this.volume.connect(this.panner).connect(destination);
-    this.session = this.newSession();
-    this.instrument = instrumentById(settings.instrumentId);
+    this.instrumentId = settings.instrumentId;
+    this.voice = this.createVoice();
     this.apply(settings, true);
+  }
+
+  /** Resolves when the instrument's samples are loaded. An offline render must await this before scheduling. */
+  ready(): Promise<void> {
+    return this.voice.ready;
   }
 
   /**
    * Push new settings to the audio graph (takes effect at once, including for held notes). Changes
-   * are smoothed to avoid clicks, except when `immediate`, used for the initial values.
+   * are smoothed to avoid clicks, except when `immediate`, used for the initial values. A different
+   * instrument replaces the old one, which is released.
    */
   apply(settings: VoiceSettings, immediate = false): void {
     const now = this.ctx.currentTime;
@@ -62,31 +68,31 @@ export class VoiceChannel {
       this.volume.gain.setTargetAtTime(volume, now, SMOOTHING);
       this.panner.pan.setTargetAtTime(settings.pan, now, SMOOTHING);
     }
-    this.instrument = instrumentById(settings.instrumentId); // applies to notes scheduled from now on
+    if (settings.instrumentId !== this.instrumentId) {
+      this.voice.dispose();
+      this.instrumentId = settings.instrumentId;
+      this.voice = this.createVoice();
+    }
   }
 
   play(note: NoteEvent): void {
-    this.instrument.play(this.ctx, this.session, note);
+    this.voice.play(note);
   }
 
-  /** Silence everything scheduled so far and start a clean session. */
+  /** Release everything sounding or scheduled so far. */
   restart(): void {
-    const old = this.session;
-    old.gain.cancelScheduledValues(this.ctx.currentTime);
-    old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.005);
-    setTimeout(() => old.disconnect(), 200);
-    this.session = this.newSession();
+    this.voice.stop();
   }
 
   disconnect(): void {
-    this.session.disconnect();
+    this.voice.dispose();
     this.volume.disconnect();
     this.panner.disconnect();
   }
 
-  private newSession(): GainNode {
-    const session = this.ctx.createGain();
-    session.connect(this.volume);
-    return session;
+  private createVoice(): InstrumentVoice {
+    const voice = instrumentById(this.instrumentId).create(this.ctx, this.volume);
+    voice.ready.catch((error) => console.error(`instrument ${this.instrumentId} failed to load`, error));
+    return voice;
   }
 }

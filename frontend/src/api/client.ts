@@ -1,4 +1,4 @@
-import type { Piece, PieceEdits, PieceSummary, SessionStatus } from "./types";
+import type { Piece, PieceEdits, PieceFileResult, PieceSummary, SessionStatus } from "./types";
 
 /** An error response from the server, with its message(s) flattened to readable strings. */
 export class ApiError extends Error {
@@ -66,6 +66,13 @@ export const api = {
   listPieces: () => request<PieceSummary[]>("/api/pieces"),
   getPiece: (id: string) => request<Piece>(piecePath(id)),
   importPiece: (file: File) => request<PieceSummary>("/api/pieces", withFile(file)),
+  /** Stores a piece file under `id`: a new piece, or a replacement of the one with that id. */
+  importPieceFile: (id: string, file: Blob) => {
+    const form = new FormData();
+    form.append("id", id);
+    form.append("file", file, `${id}.piece.json`);
+    return request<PieceFileResult>("/api/pieces/json", { method: "POST", body: form });
+  },
   savePiece: (id: string, edits: PieceEdits) =>
     request<Piece>(piecePath(id), {
       method: "PUT",

@@ -22,4 +22,3 @@ export function tonicPitchClass(tonic: string): number {
 export function keyLabel(key: Key | null | undefined): string {
   return key ? `${key.tonic} ${key.mode}` : "no key"
 }
-

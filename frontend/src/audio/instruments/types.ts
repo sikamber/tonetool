@@ -1,21 +1,28 @@
-/** Instruments: how one note is turned into sound. Swappable per voice, even mid-playback. */
+/** Instruments: sampled sounds that turn notes into audio. Swappable per voice, even mid-playback. */
 
 export interface NoteEvent {
   pitch: number; // MIDI note number
   when: number; // AudioContext time the note starts
   duration: number; // seconds
-  /** False: joins a note already held, so there is no strike (and no percussive decay). */
+  /** False: joins a note already held, so it is played as a softer re-strike. */
   attack: boolean;
 }
 
+/** One loaded instrument, playing into a fixed destination. Owned by a `VoiceChannel`. */
+export interface InstrumentVoice {
+  /** Resolves when the samples are loaded. Notes played earlier are held back until then. */
+  readonly ready: Promise<void>;
+  /** Schedules a note; works the same on a live and an offline context. */
+  play(note: NoteEvent): void;
+  /** Releases every note that is sounding or scheduled (they fade over the instrument's release time). */
+  stop(): void;
+  /** Stops everything and disconnects. The voice must not be used afterwards. */
+  dispose(): void;
+}
+
+/** A kind of instrument: an id and label for the mixer, and how to build a voice of it. */
 export interface Instrument {
   readonly id: string;
   readonly label: string;
-  /**
-   * Schedules one note into `output`. Uses only standard nodes, so it works in a live context and
-   * in an OfflineAudioContext alike. Every node it starts it also stops, once the note has died away.
-   */
-  play(ctx: BaseAudioContext, output: AudioNode, note: NoteEvent): void;
+  create(ctx: BaseAudioContext, destination: AudioNode): InstrumentVoice;
 }
-
-export const midiToHz = (pitch: number): number => 440 * 2 ** ((pitch - 69) / 12);

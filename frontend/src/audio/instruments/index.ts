@@ -1,56 +1,30 @@
-import { AdditiveInstrument } from "./additive";
-import { ChoirInstrument } from "./choir";
-import { PianoInstrument } from "./piano";
-import { StringsInstrument } from "./strings";
+import { SplendidGrandPiano } from "smplr";
+import { JOINED_VELOCITY, SampledInstrument, STRIKE_VELOCITY } from "./sampled";
+import { PIANO_SAMPLES_URL } from "./samples";
 import type { Instrument } from "./types";
 
-export type { Instrument, NoteEvent } from "./types";
-export { midiToHz } from "./types";
+export type { Instrument, InstrumentVoice, NoteEvent } from "./types";
 
 /**
- * The `level` of each instrument is its peak gain, chosen so that they are about equally loud
- * (a modelled RMS of `TARGET_RMS`, see `instruments.test.ts`): switching instruments should change
- * the timbre, not the volume.
+ * Every instrument the mixer offers. The `level` of each (third argument) evens out loudness, so that
+ * switching instruments changes the timbre and not the volume: the piano's first half second comes out at
+ * about -20 dB RMS.
+ *
+ * Only instruments whose notes can be held as long as the score asks belong here, which a piano does by
+ * itself (its notes die away). A sustained instrument (organ, flute, choir, strings) needs samples with good
+ * loop points, which the soundfonts we tried did not have: the flute's loop data lay beyond the end of its
+ * samples, and both held notes beat.
  */
 export const INSTRUMENTS: readonly Instrument[] = [
-  new PianoInstrument(0.729),
-  new ChoirInstrument({
-    id: "choir",
-    label: "Choir ooh",
-    level: 1.285,
-    formants: [
-      { freq: 300, q: 4, gain: 1 },
-      { freq: 870, q: 6, gain: 0.5 },
-      { freq: 2240, q: 8, gain: 0.15 },
-    ],
-  }),
-  new ChoirInstrument({
-    id: "choir-aah",
-    label: "Choir aah",
-    level: 1.376,
-    formants: [
-      { freq: 730, q: 5, gain: 1 },
-      { freq: 1090, q: 6, gain: 0.7 },
-      { freq: 2440, q: 8, gain: 0.25 },
-    ],
-  }),
-  new StringsInstrument(0.443),
-  new AdditiveInstrument({
-    id: "organ",
-    label: "Organ",
-    harmonics: [1, 0.6, 0.5, 0.35, 0.2],
-    envelope: { attack: 0.012, release: 0.06 },
-    level: 0.507,
-  }),
-  new AdditiveInstrument({
-    id: "flute",
-    label: "Flute",
-    harmonics: [1, 0.16, 0.05],
-    envelope: { attack: 0.07, release: 0.12 },
-    level: 0.304,
-    vibrato: { hz: 5, cents: 10, delay: 0.4, ramp: 0.4 },
-    breath: { level: 0.18, centre: 3, q: 1.5 },
-  }),
+  new SampledInstrument("piano", "Grand piano", 1.8, (ctx, options) =>
+    // one velocity layer (about 3 MB) instead of all four
+    SplendidGrandPiano(ctx, {
+      ...options,
+      baseUrl: PIANO_SAMPLES_URL,
+      decayTime: 0.12,
+      notesToLoad: { velocityRange: [JOINED_VELOCITY, STRIKE_VELOCITY] },
+    }),
+  ),
 ];
 
 /** What every voice plays until it is changed, and in the practice-set export. */

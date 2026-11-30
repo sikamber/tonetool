@@ -1,4 +1,5 @@
 import type { Piece } from "../api/types";
+import { Mixes } from "../audio/mixes";
 import type { VoiceSettings } from "../audio/voiceChannel";
 
 export type PracticeKind = "tutti" | "solo" | "prominent" | "stereo";
@@ -28,14 +29,14 @@ export interface PracticeFile {
  * everyone else together on the right.
  */
 export class PracticeSet {
-  static readonly STEREO_PAN = 1;
+  private readonly mixes: Mixes;
 
   constructor(
     private readonly piece: Piece,
     private readonly base: readonly VoiceSettings[],
-    private readonly othersVolume = 0.3,
+    othersVolume = Mixes.OTHERS_VOLUME,
   ) {
-    if (othersVolume < 0) throw new Error("othersVolume must not be negative");
+    this.mixes = new Mixes(piece.tracks.map((t) => t.id), othersVolume);
   }
 
   /** Name prefix shared by everything exported from this piece. */
@@ -46,12 +47,11 @@ export class PracticeSet {
   /** Tutti first, then each voice's solo, prominent and stereo files. A single voice only gets the tutti. */
   files(): PracticeFile[] {
     const files: PracticeFile[] = [
-      { kind: "tutti", trackId: null, name: `${this.prefix}_tutti`, voices: this.mix(() => ({})) },
+      { kind: "tutti", trackId: null, name: `${this.prefix}_tutti`, voices: this.withInstruments(this.mixes.settings("even", "")) },
     ];
     if (this.piece.tracks.length < 2) return files;
 
     const slugs = this.voiceSlugs();
-    const share = 1 / Math.sqrt(this.piece.tracks.length - 1);
     const kinds = ["solo", "prominent", "stereo"] as const;
     for (const track of this.piece.tracks) {
       for (const kind of kinds) {
@@ -59,34 +59,17 @@ export class PracticeSet {
           kind,
           trackId: track.id,
           name: `${this.prefix}_${slugs.get(track.id)}_${kind}`,
-          voices: this.mix((id) => {
-            const featured = id === track.id;
-            switch (kind) {
-              case "solo":
-                return { muted: !featured };
-              case "prominent":
-                return { volume: featured ? 1 : this.othersVolume * share };
-              case "stereo":
-                return featured
-                  ? { pan: -PracticeSet.STEREO_PAN }
-                  : { pan: PracticeSet.STEREO_PAN, volume: share };
-            }
-          }),
+          voices: this.withInstruments(this.mixes.settings(kind, track.id)),
         });
       }
     }
     return files;
   }
 
-  /** Every voice reset to volume 1, centre, unmuted, then adjusted by `change`; instruments are kept. */
-  private mix(change: (trackId: string) => Partial<VoiceSettings>): VoiceSettings[] {
-    return this.base.map((voice) => ({
-      ...voice,
-      volume: 1,
-      pan: 0,
-      muted: false,
-      ...change(voice.trackId),
-    }));
+  /** A mix with the instruments of `base` added: what the files are rendered with. */
+  private withInstruments(mix: readonly { trackId: string; volume: number; pan: number; muted: boolean }[]): VoiceSettings[] {
+    const byTrack = new Map(mix.map((m) => [m.trackId, m] as const));
+    return this.base.map((voice) => ({ ...voice, ...byTrack.get(voice.trackId)! }));
   }
 
   /** File-name part for each track id: its label, with the id added if labels collide. */

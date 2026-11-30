@@ -8,7 +8,7 @@ export interface Pcm {
   channels: Float32Array[];
 }
 
-/** Largest sample the exports may reach (matches the Python renderer). */
+/** Largest sample the exports may reach. */
 export const PEAK_CEILING = 0.95;
 
 /** Scale the audio down if it exceeds `ceiling`. Never boosts, so relative levels between files hold. */

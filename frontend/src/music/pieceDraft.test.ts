@@ -61,14 +61,83 @@ describe("PieceDraft", () => {
     expect(edited.setTitle("Test").setTrack("T1", { label: "T1", voice: "other" }).dirty).toBe(false);
   });
 
-  it("sets and clears the key, and is clean again when it is changed back", () => {
-    const draft = PieceDraft.from(makePiece({ key: { tonic: "C", mode: "major" }, bars: [{ notes: {} }], sections: [[[0, 0]]] }));
-    const edited = draft.setKey({ tonic: "Bb", mode: "minor" });
-    expect(edited.dirty).toBe(true);
-    expect(edited.toEdits().key).toEqual({ tonic: "Bb", mode: "minor" });
-    expect(edited.setKey({ tonic: "C", mode: "major" }).dirty).toBe(false);
-    expect(draft.setKey(null).toEdits().key).toBeNull();
-    expect(PieceDraft.from(piece()).toEdits().key).toBeNull(); // no key: sent as an explicit null
+  it("sets and clears the key marks of bars, and is clean again when changed back", () => {
+    const draft = PieceDraft.from(
+      makePiece({
+        bars: [{ notes: {}, key: { tonic: "C", mode: "major" } }, { notes: {} }, { notes: {} }],
+        sections: [[[0, 2]]],
+      }),
+    );
+    expect(draft.keys.map((k) => k?.tonic)).toEqual(["C", "C", "C"]);
+    expect([0, 1, 2].map((i) => draft.keyBefore(i)?.tonic ?? null)).toEqual([null, "C", "C"]);
+    const modulated = draft.setMeasure(2, { key: { tonic: "D", mode: "major" } });
+    expect(modulated.dirty).toBe(true);
+    expect(modulated.toEdits().measures.map((m) => m.key?.tonic ?? null)).toEqual(["C", null, "D"]);
+    expect(modulated.keys.map((k) => k?.tonic)).toEqual(["C", "C", "D"]);
+    expect(modulated.keyBefore(2)?.tonic).toBe("C"); // clearing the mark on bar 3 gives C, not the D it has now
+    expect(modulated.setMeasure(2, { key: null }).dirty).toBe(false);
+    expect(draft.setMeasure(0, { key: null }).keys).toEqual([null, null, null]);
+  });
+
+  it("sets the melody voice per bar, carrying it forward, and lists what each voice sings there", () => {
+    const sung = makePiece({
+      tracks: ["T0", "T1"],
+      bars: [
+        { notes: { T0: [[60, 0, 2, undefined, [["1", "Mor", "begin"]]], [62, 2, 2, undefined, [["1", "ning", "end"]]]], T1: [[48, 0, 4, undefined, [["1", "du"]]]] }, melody: "T0" },
+        { notes: {} },
+      ],
+      sections: [[[0, 1]]],
+    });
+    const draft = PieceDraft.from(sung);
+    expect(draft.melodies).toEqual(["T0", "T0"]);
+    expect(draft.lyricsIn(0, "T0")).toBe("Morning");
+    expect(draft.lyricsIn(0, "T1")).toBe("du");
+    expect(draft.lyricsIn(1, "T0")).toBe("");
+    const changed = draft.setMeasure(1, { melody: "T1" });
+    expect(changed.melodies).toEqual(["T0", "T1"]);
+    expect([changed.melodyBefore(0), changed.melodyBefore(1)]).toEqual([null, "T0"]); // not the T1 that bar 2 has now
+    expect(changed.toEdits().measures.map((m) => m.melody)).toEqual(["T0", "T1"]);
+    expect(changed.setMeasure(1, { melody: null }).dirty).toBe(false);
+  });
+
+  describe("bars", () => {
+    const bars = makePiece({ bars: [{ notes: {} }, { notes: {} }, { notes: {} }, { notes: {} }], sections: [[[0, 3]]], tempo: 100 });
+
+    it("lists every bar's tempo mark in the edits, null where it is inherited", () => {
+      expect(PieceDraft.from(bars).toEdits().measures).toEqual([
+        { index: 0, tempo: 100, line_start: true, key: null, melody: null },
+        { index: 1, tempo: null, line_start: false, key: null, melody: null },
+        { index: 2, tempo: null, line_start: false, key: null, melody: null },
+        { index: 3, tempo: null, line_start: false, key: null, melody: null },
+      ]);
+    });
+
+    it("sets where lyric lines start, and is clean again when changed back", () => {
+      const edited = PieceDraft.from(bars).setMeasure(2, { line_start: true });
+      expect(edited.dirty).toBe(true);
+      expect(edited.toEdits().measures.map((m) => m.line_start)).toEqual([true, false, true, false]);
+      expect(edited.setMeasure(2, { line_start: false }).dirty).toBe(false);
+    });
+
+    it("sets and clears a mark, and is clean again when it is changed back", () => {
+      const edited = PieceDraft.from(bars).setMeasure(2, { tempo: 80 });
+      expect(edited.dirty).toBe(true);
+      expect(edited.toEdits().measures.map((m) => m.tempo)).toEqual([100, null, 80, null]);
+      expect(edited.setMeasure(2, { tempo: null }).dirty).toBe(false);
+      expect(PieceDraft.from(bars).setMeasure(0, { tempo: 90 }).toEdits().measures[0]!.tempo).toBe(90);
+    });
+
+    it("gives the tempo each bar plays at, a mark carrying forward until the next", () => {
+      const edited = PieceDraft.from(bars).setMeasure(1, { tempo: 60 }).setMeasure(3, { tempo: 120 });
+      expect(edited.tempos).toEqual([100, 60, 60, 120]);
+      expect(PieceDraft.from(bars).tempos).toEqual([100, 100, 100, 100]);
+    });
+
+    it("leaves the other bars and everything else alone", () => {
+      const edited = PieceDraft.from(bars).setMeasure(1, { tempo: 60 });
+      expect(edited.piece.sections).toBe(bars.sections);
+      expect(edited.piece.measures[0]).toBe(bars.measures[0]);
+    });
   });
 
   it("adds a section over the whole piece with a free id", () => {

@@ -19,7 +19,7 @@ export type Progress = (done: number, total: number, name: string) => void;
  * Exports a piece as audio files using the player's current settings.
  *
  * `single` is the mix as it sounds right now (every voice's volume, pan, mute and instrument, at
- * the current tempo). `zip` is the same set of files as `tonetool practice`: tutti plus each voice
+ * the current tempo and total volume, with the metronome if it is on). `zip` is the same set of files as `tonetool practice`: tutti plus each voice
  * solo / prominent / stereo. It ignores the player's settings and always uses the defaults (as
  * notated tempo, default instrument), so the set is the same whatever the mixer looks like.
  */
@@ -28,7 +28,7 @@ export class PracticeExporter {
 
   async single(state: PlayerState, format: AudioFormat): Promise<ExportedFile> {
     const name = `${new PracticeSet(this.piece, state.voices).prefix}_mix`;
-    return this.renderFile(this.timeline(state), state.voices, name, format);
+    return this.renderFile(this.timeline(state), state.voices, name, format, state.metronome, state.masterVolume);
   }
 
   async zip(format: AudioFormat, onProgress?: Progress): Promise<ExportedFile> {
@@ -54,8 +54,10 @@ export class PracticeExporter {
     voices: readonly VoiceSettings[],
     name: string,
     format: AudioFormat,
+    metronome = false,
+    volume = 1,
   ): Promise<ExportedFile> {
-    const pcm = await new Mixdown(timeline).render(voices);
+    const pcm = await new Mixdown(timeline).render(voices, metronome, volume);
     return { name: `${name}.${format}`, bytes: await encode(pcm, format), mime: MIME[format] };
   }
 }

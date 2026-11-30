@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, StringConstraints, ValidationError
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from ..models import Key, Piece, Provenance, Section, VoiceKind
 from .errors import ClientError
@@ -20,14 +20,28 @@ class TrackEdit(BaseModel):
     voice: VoiceKind
 
 
+class MeasureEdit(BaseModel):
+    """The editable part of a measure: its tempo, key and melody-voice marks and whether a line of lyrics starts there. What
+    else about a bar can be edited is added here, one field at a time.
+
+    ``tempo`` is quarter-note BPM where a mark sits, and ``null`` where the tempo is inherited from
+    the measure before in notated order (see ``Piece.measure_bpms``); the first bar must have one.
+    """
+
+    index: int
+    tempo: Annotated[float, Field(gt=0)] | None
+    line_start: bool
+    key: Key | None
+    melody: str | None
+
+
 class PieceEdits(BaseModel):
-    """Everything about a piece that can be changed in the app. Notes, lyrics and tempo cannot:
-    they come from the MusicXML score."""
+    """Everything about a piece that can be changed in the app: its title, voices, sections (with
+    their keys) and the editable parts of its measures. Notes and lyrics cannot: they come from the
+    MusicXML score."""
 
     title: Text
-    # Required but nullable: ``null`` clears the key, and leaving the field out is an error, so a
-    # client that does not know about keys cannot remove one by accident.
-    key: Key | None
+    measures: list[MeasureEdit]
     tracks: list[TrackEdit]
     sections: list[Section]
 
@@ -52,7 +66,14 @@ class PieceEditor:
 
         data = self.piece.model_dump(mode="json")
         data["title"] = edits.title
-        data["key"] = edits.key.model_dump(mode="json") if edits.key else None
+        count = len(data["measures"])
+        if sorted(m.index for m in edits.measures) != list(range(count)):
+            raise ClientError(f"the edit must list each of the piece's {count} bars (index 0-{count - 1}) once")
+        for edit in edits.measures:
+            data["measures"][edit.index]["tempo"] = edit.tempo
+            data["measures"][edit.index]["line_start"] = edit.line_start
+            data["measures"][edit.index]["key"] = edit.key.model_dump(mode="json") if edit.key else None
+            data["measures"][edit.index]["melody"] = edit.melody
         by_id = {t.id: t for t in edits.tracks}
         for track in data["tracks"]:
             track["label"] = by_id[track["id"]].label

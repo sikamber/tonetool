@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./client";
+import type { ImportOutcome, PieceUpload } from "../export/pieceFiles";
+import { api, ApiError } from "./client";
 import type { Piece, PieceEdits, SessionStatus } from "./types";
 
 export const usePieces = () => useQuery({ queryKey: ["pieces"], queryFn: api.listPieces });
@@ -16,6 +17,27 @@ function useRefreshList() {
 export function useImportPiece() {
   const refresh = useRefreshList();
   return useMutation({ mutationFn: (file: File) => api.importPiece(file), onSuccess: refresh });
+}
+
+/** Stores piece files one by one; one that fails does not stop the others. */
+export function useImportPieceFiles() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (uploads: readonly PieceUpload[]): Promise<ImportOutcome[]> => {
+      const outcomes: ImportOutcome[] = [];
+      for (const { id, file } of uploads) {
+        try {
+          const { created } = await api.importPieceFile(id, file);
+          outcomes.push({ id, result: created ? "created" : "updated" });
+        } catch (error) {
+          outcomes.push({ id, result: "failed", message: error instanceof ApiError ? error.messages.join("; ") : String(error) });
+        }
+      }
+      return outcomes;
+    },
+    // the list changed, and so may any piece that was open (replaced pieces are fetched again)
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["pieces"] }),
+  });
 }
 
 export function useSavePiece(id: string) {

@@ -34,7 +34,7 @@ def edits_of(piece: dict) -> dict:
     """The PUT body that changes nothing."""
     return {
         "title": piece["title"],
-        "key": piece["key"],
+        "measures": [{"index": m["index"], "tempo": m["tempo"], "line_start": m["line_start"], "key": m["key"], "melody": m["melody"]} for m in piece["measures"]],
         "tracks": [{"id": t["id"], "label": t["label"], "voice": t["voice"]} for t in piece["tracks"]],
         "sections": piece["sections"],
     }
@@ -266,43 +266,240 @@ def test_replacing_with_a_broken_file_changes_nothing(client: TestClient, librar
     assert (library / "Song" / "piece.json").read_bytes() == before
 
 
-# -- key ----------------------------------------------------------------------------------------
+# -- key and melody marks --------------------------------------------------------------------
 
 
-def test_the_suggested_key_is_stored_and_can_be_changed_and_cleared(client: TestClient, imported: dict):
-    assert imported["key"] == {"tonic": "C", "mode": "major"}  # the endings score has no signature: fifths 0
+def marks(piece: dict, field: str) -> list:
+    return [m[field] for m in piece["measures"]]
+
+
+def test_the_suggested_key_is_a_mark_on_the_first_bar(imported: dict):
+    assert marks(imported, "key") == [{"tonic": "C", "mode": "major"}, None, None, None, None, None]  # no signature: fifths 0
+    assert "key" not in imported and all("key" not in s for s in imported["sections"])
+
+
+def test_key_marks_can_be_changed_cleared_and_modulate(client: TestClient, imported: dict):
     edits = edits_of(imported)
-    edits["key"] = {"tonic": "Bb", "mode": "minor"}
+    edits["measures"][0]["key"] = {"tonic": "Bb", "mode": "minor"}
+    edits["measures"][3]["key"] = {"tonic": "D", "mode": "major"}
     saved = client.put("/api/pieces/Song", json=edits).json()
-    assert saved["key"] == {"tonic": "Bb", "mode": "minor"}
-    assert client.get("/api/pieces/Song").json()["key"] == {"tonic": "Bb", "mode": "minor"}
-    edits["key"] = None
-    assert client.put("/api/pieces/Song", json=edits).json()["key"] is None
+    assert marks(saved, "key") == [{"tonic": "Bb", "mode": "minor"}, None, None, {"tonic": "D", "mode": "major"}, None, None]
+    assert marks(client.get("/api/pieces/Song").json(), "key") == marks(saved, "key")
+    edits["measures"][3]["key"] = None
+    edits["measures"][0]["key"] = None
+    assert marks(client.put("/api/pieces/Song", json=edits).json(), "key") == [None] * 6  # a piece may have no key
 
 
 @pytest.mark.parametrize("key", [{"tonic": "H", "mode": "major"}, {"tonic": "C", "mode": "dorian"}, {"tonic": "C"}])
 def test_an_invalid_key_is_refused(client: TestClient, imported: dict, key):
     edits = edits_of(imported)
-    edits["key"] = key
+    edits["measures"][2]["key"] = key
     assert client.put("/api/pieces/Song", json=edits).status_code == 422
 
 
-def test_leaving_the_key_out_of_an_edit_is_an_error_not_a_clear(client: TestClient, imported: dict):
+def test_the_melody_voice_can_be_set_per_bar(client: TestClient, imported: dict):
+    assert marks(imported, "melody") == [None] * 6  # the endings score has no lyrics
     edits = edits_of(imported)
-    del edits["key"]
-    assert client.put("/api/pieces/Song", json=edits).status_code == 422
-    assert client.get("/api/pieces/Song").json()["key"] == imported["key"]
+    edits["measures"][0]["melody"] = imported["tracks"][1]["id"]
+    edits["measures"][4]["melody"] = imported["tracks"][0]["id"]
+    saved = client.put("/api/pieces/Song", json=edits).json()
+    assert marks(saved, "melody") == ["T1", None, None, None, "T0", None]
 
 
-def test_replacing_the_score_keeps_a_key_that_was_set(client: TestClient, imported: dict):
+def test_the_melody_must_be_one_of_the_voices(client: TestClient, imported: dict):
     edits = edits_of(imported)
-    edits["key"] = {"tonic": "F", "mode": "minor"}
+    edits["measures"][1]["melody"] = "T9"
+    response = client.put("/api/pieces/Song", json=edits)
+    assert response.status_code == 422 and "T9" in response.json()["detail"]
+
+
+def test_replacing_the_score_keeps_the_key_and_melody_marks_that_were_set(client: TestClient, imported: dict):
+    edits = edits_of(imported)
+    edits["measures"][0]["key"] = {"tonic": "F", "mode": "minor"}
+    edits["measures"][2]["key"] = {"tonic": "G", "mode": "minor"}
+    edits["measures"][0]["melody"] = "T1"
     client.put("/api/pieces/Song", json=edits)
-    assert replace(client, score()).json()["key"] == {"tonic": "F", "mode": "minor"}
+    replaced = replace(client, score()).json()
+    assert marks(replaced, "key") == [{"tonic": "F", "mode": "minor"}, None, {"tonic": "G", "mode": "minor"}, None, None, None]
+    assert marks(replaced, "melody") == ["T1", None, None, None, None, None]
 
 
 def test_replacing_the_score_fills_in_a_missing_key(client: TestClient, imported: dict):
     edits = edits_of(imported)
-    edits["key"] = None
+    edits["measures"][0]["key"] = None
     client.put("/api/pieces/Song", json=edits)
-    assert replace(client, score()).json()["key"] == {"tonic": "C", "mode": "major"}
+    replaced = replace(client, score()).json()
+    assert marks(replaced, "key")[0] == {"tonic": "C", "mode": "major"}
+
+
+# -- measures: the tempo marks ----------------------------------------------------------------
+
+
+def tempos(piece: dict) -> list:
+    return [m["tempo"] for m in piece["measures"]]
+
+
+def test_the_tempo_marks_can_be_changed_and_cleared(client: TestClient, imported: dict):
+    assert tempos(imported) == [120, None, None, None, None, None]
+    edits = edits_of(imported)
+    edits["measures"][0]["tempo"] = 90
+    edits["measures"][3]["tempo"] = 60.5  # a new mark partway through
+    saved = client.put("/api/pieces/Song", json=edits).json()
+    assert tempos(saved) == [90, None, None, 60.5, None, None]
+    assert tempos(client.get("/api/pieces/Song").json()) == tempos(saved)
+    edits["measures"][3]["tempo"] = None
+    assert tempos(client.put("/api/pieces/Song", json=edits).json()) == [90, None, None, None, None, None]
+
+
+def test_editing_the_tempo_leaves_the_rest_of_the_measures_alone(client: TestClient, imported: dict):
+    edits = edits_of(imported)
+    edits["measures"][2]["tempo"] = 70
+    saved = client.put("/api/pieces/Song", json=edits).json()
+    for before, after in zip(imported["measures"], saved["measures"]):
+        assert {**before, "tempo": None} == {**after, "tempo": None}
+
+
+def test_the_first_bar_must_keep_a_tempo(client: TestClient, imported: dict):
+    edits = edits_of(imported)
+    edits["measures"][0]["tempo"] = None
+    response = client.put("/api/pieces/Song", json=edits)
+    assert response.status_code == 422 and "first measure needs a tempo" in response.json()["detail"]
+    assert tempos(client.get("/api/pieces/Song").json())[0] == 120
+
+
+@pytest.mark.parametrize("tempo", [0, -60, "fast"])
+def test_an_invalid_tempo_is_refused(client: TestClient, imported: dict, tempo):
+    edits = edits_of(imported)
+    edits["measures"][2]["tempo"] = tempo
+    assert client.put("/api/pieces/Song", json=edits).status_code == 422
+
+
+def test_every_bar_must_be_listed_once(client: TestClient, imported: dict):
+    edits = edits_of(imported)
+    for broken in (
+        edits["measures"][:-1],  # one missing
+        [*edits["measures"], edits["measures"][0]],  # one twice
+        [{**m, "index": m["index"] + 1} for m in edits["measures"]],  # off by one
+    ):
+        response = client.put("/api/pieces/Song", json={**edits, "measures": broken})
+        assert response.status_code == 422 and "each of the piece's 6 bars" in response.json()["detail"]
+    del edits["measures"]
+    assert client.put("/api/pieces/Song", json=edits).status_code == 422
+
+
+def test_replacing_the_score_takes_the_tempo_from_the_new_score(client: TestClient, imported: dict):
+    edits = edits_of(imported)
+    edits["measures"][0]["tempo"] = 60
+    client.put("/api/pieces/Song", json=edits)
+    assert tempos(replace(client, score()).json())[0] == 120  # the tempo marks are part of the score
+
+
+# -- piece files (JSON) ---------------------------------------------------------------------------
+
+
+def piece_file(piece: dict) -> bytes:
+    import json
+
+    return json.dumps(piece).encode("utf-8")
+
+
+def put_file(client: TestClient, piece_id: str, data: bytes):
+    return client.post("/api/pieces/json", files={"file": ("x.piece.json", data, "application/json")}, data={"id": piece_id})
+
+
+def test_a_piece_file_makes_a_new_library_piece(client: TestClient, library: Path, imported: dict):
+    response = put_file(client, "Copy", piece_file(imported))
+    assert response.status_code == 200
+    assert response.json() == {"id": "Copy", "created": True}
+    assert sorted(p.name for p in (library / "Copy").iterdir()) == ["piece.json"]
+    copy = client.get("/api/pieces/Copy").json()
+    assert copy == imported  # the same piece under another id
+    assert {s["id"]: s["origin"] for s in client.get("/api/pieces").json()}["Copy"] == "library"
+
+
+def test_a_piece_file_replaces_the_piece_with_that_id_and_keeps_a_backup(client: TestClient, library: Path, imported: dict):
+    changed = {**imported, "title": "Ny titel"}
+    response = put_file(client, "Song", piece_file(changed))
+    assert response.json() == {"id": "Song", "created": False}
+    assert client.get("/api/pieces/Song").json()["title"] == "Ny titel"
+    assert Piece.model_validate_json((library / "Song" / "piece.json.bak").read_text(encoding="utf-8")).title == imported["title"]
+
+
+def test_a_linked_piece_can_be_replaced_from_a_file(tmp_path: Path, import_score):
+    path = tmp_path / "linked.piece.json"
+    import_score(sb.simple_score()).save(path)
+    client = TestClient(create_app(ServerConfig(pieces=[PieceEntry(id="linked", path=path)])))  # no library at all
+    piece = client.get("/api/pieces/linked").json()
+    assert put_file(client, "linked", piece_file({**piece, "title": "Changed"})).json()["created"] is False
+    assert Piece.load(path).title == "Changed"
+
+
+def test_an_older_schema_version_is_converted(client: TestClient, imported: dict):
+    old = {k: v for k, v in imported.items() if k != "sections"}
+    old["schema_version"] = 5
+    old["key"] = {"tonic": "G", "mode": "major"}
+    old["sections"] = [{**s, "key": None} for s in imported["sections"]]
+    old["measures"] = [{k: v for k, v in m.items() if k not in ("key", "melody")} for m in imported["measures"]]
+    assert put_file(client, "Old", piece_file(old)).status_code == 200
+    saved = client.get("/api/pieces/Old").json()
+    assert saved["schema_version"] == 11
+    assert marks(saved, "key")[0] == {"tonic": "G", "mode": "major"}  # the piece's key went to its first section, then its first bar
+
+
+@pytest.mark.parametrize(
+    "data, message",
+    [
+        (b"not json", "not a valid piece file"),
+        (b"\xff\xfe", "not a valid piece file"),
+        (b"[]", "not a valid piece"),
+        (b'{"schema_version": 1}', "schema version 1"),
+    ],
+)
+def test_a_file_that_is_not_a_piece_is_refused(client: TestClient, library: Path, data: bytes, message: str):
+    response = put_file(client, "Bad", data)
+    assert response.status_code == 422 and message in response.json()["detail"]
+    assert folders(library) == []
+
+
+def test_an_invalid_piece_is_refused_with_what_is_wrong_and_changes_nothing(client: TestClient, library: Path, imported: dict):
+    before = (library / "Song" / "piece.json").read_bytes()
+    broken = {**imported, "measures": [{**imported["measures"][0], "key": {"tonic": "H", "mode": "major"}}, *imported["measures"][1:]]}
+    response = put_file(client, "Song", piece_file(broken))
+    assert response.status_code == 422
+    assert "measures.0.key.tonic" in response.json()["detail"]
+    assert (library / "Song" / "piece.json").read_bytes() == before
+
+
+@pytest.mark.parametrize("piece_id", ["../evil", "a/b", "", "with space"])
+def test_a_piece_file_needs_a_plain_id(client: TestClient, library: Path, imported: dict, piece_id: str):
+    assert put_file(client, piece_id, piece_file(imported)).status_code == 422
+    assert folders(library) == ["Song"]
+
+
+def test_a_piece_file_needs_a_library_to_make_a_new_piece(tmp_path: Path, imported: dict):
+    client = TestClient(create_app(ServerConfig()))
+    assert put_file(client, "New", piece_file(imported)).status_code == 409
+
+
+def test_the_library_size_limit_applies_to_piece_files(library: Path, imported: dict):
+    full = TestClient(create_app(ServerConfig(library=library, max_pieces=1)))  # "Song" is already there
+    assert put_file(full, "Another", piece_file(imported)).status_code == 409
+    assert put_file(full, "Song", piece_file(imported)).status_code == 200  # replacing one is not adding
+
+
+def test_the_start_of_a_lyric_line_can_be_edited_per_bar(client: TestClient, imported: dict):
+    assert [m["line_start"] for m in imported["measures"]] == [True, False, False, False, True, False]
+    edits = edits_of(imported)
+    edits["measures"][2]["line_start"] = True
+    edits["measures"][4]["line_start"] = False
+    saved = client.put("/api/pieces/Song", json=edits).json()
+    assert [m["line_start"] for m in saved["measures"]] == [True, False, True, False, False, False]
+
+
+def test_an_old_piece_gets_lines_of_four_bars_and_a_note_about_it(imported: dict):
+    import json
+
+    old = {**imported, "schema_version": 8, "measures": [{k: v for k, v in m.items() if k != "line_start"} for m in imported["measures"]]}
+    piece = Piece.from_json(json.dumps(old))
+    assert [m.line_start for m in piece.measures] == [True, False, False, False, True, False]
+    assert any("lyric lines" in w for w in piece.warnings)

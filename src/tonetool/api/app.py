@@ -18,16 +18,26 @@ from .library import PieceLibrary, PieceSummary
 
 SESSION_COOKIE = "tonetool_session"
 
-# Only this site's own files; inline styles stay allowed because the UI sets some at run time.
+# Only this site's own files (the instrument samples are served from here too); inline styles stay
+# allowed because the UI sets some at run time.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
+# The samples are big and never change under the same name (see frontend/samples.json).
+SAMPLES_CACHE_CONTROL = "public, max-age=604800"
 
 
 class Credentials(BaseModel):
     username: str = Field(max_length=256)
     password: str = Field(max_length=1024)
+
+
+class PieceFileResult(BaseModel):
+    """What importing a piece file did."""
+
+    id: str
+    created: bool  # False: it replaced a piece that was already there
 
 
 class SessionStatus(BaseModel):
@@ -56,6 +66,8 @@ def create_app(config: ServerConfig | Path) -> FastAPI:
         response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         if request.url.path.startswith("/api"):
             response.headers["Cache-Control"] = "no-store"
+        elif request.url.path.startswith("/samples/") and response.status_code == 200:
+            response.headers["Cache-Control"] = SAMPLES_CACHE_CONTROL
         return response
 
     def current_user(request: Request) -> str | None:
@@ -149,6 +161,16 @@ def create_app(config: ServerConfig | Path) -> FastAPI:
         except (Conflict, ClientError) as error:
             raise failure(error) from error
         return next(s for s in library.summaries() if s.id == piece_id)
+
+    @pieces.post("/api/pieces/json")
+    async def import_piece_file(file: UploadFile = File(...), id: str = Form(...)) -> PieceFileResult:
+        """Store a piece file under ``id``: a new piece, or a replacement of the one with that id."""
+        data = await read_upload(file)
+        try:
+            created = await run_in_threadpool(library.import_json, id, data)
+        except (Conflict, ClientError, OSError) as error:
+            raise failure(error) from error
+        return PieceFileResult(id=id, created=created)
 
     @pieces.put("/api/pieces/{piece_id}")
     def edit_piece(piece_id: str, edits: PieceEdits) -> Piece:

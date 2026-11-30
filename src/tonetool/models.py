@@ -18,7 +18,7 @@ from typing import Any, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 11
 
 
 class Mode(StrEnum):
@@ -104,6 +104,16 @@ class VoiceMeasure(BaseModel):
     notes: list[Note] = Field(default_factory=list)  # in time order; chords are simultaneous notes
 
 
+class ChordMark(BaseModel):
+    """A chord symbol over a measure, as printed in the score ("Bb/D", "Ebmaj9")."""
+
+    offset: float = Field(ge=0)  # quarter notes from the start of the measure
+    symbol: str = Field(min_length=1)
+
+
+DEFAULT_LINE_BARS = 4  # bars per line of lyrics when the score does not say
+
+
 class Measure(BaseModel):
     """One notated measure (position in the score, not in the performance)."""
 
@@ -116,6 +126,16 @@ class Measure(BaseModel):
     tempo: float | None = Field(default=None, gt=0)
     beats_per_bar: int = 4
     beat_unit: int = 4  # denominator of the time signature
+    # a line of lyrics begins at this bar (the score's own system breaks, or every few bars)
+    line_start: bool = False
+    # a key mark, like a tempo mark: the key from this measure on, or None to keep the one before in
+    # notated order (see ``Piece.measure_keys``). A song that modulates sets it where the new key begins.
+    key: Key | None = None
+    # the id of the track that carries the main lyrics from this measure on, or None to keep the one
+    # before (see ``Piece.measure_melodies``); the others may be humming
+    melody: str | None = None
+    # the chord symbols written over this measure, in time order
+    chords: list[ChordMark] = Field(default_factory=list)
     # what each voice sings in this measure: exactly one entry per track, keyed by Track.id
     # (empty when that voice rests)
     voices: dict[str, VoiceMeasure] = Field(default_factory=dict)
@@ -150,9 +170,9 @@ class VoiceKind(StrEnum):
         text = label.lower()
         for kind, pattern in (
             (cls.SOPRANO, r"sopran|^s\b|^s\d|descant"),
-            (cls.ALTO, r"alto|^a\b|^a\d|contralto"),
+            (cls.ALTO, r"alto|\balt\b|\balt\d|^a\b|^a\d|contralto"),
             (cls.TENOR, r"tenor|^t\b|^t\d"),
-            (cls.BASS, r"bass|baritone|^b\b|^b\d"),
+            (cls.BASS, r"bass|\bbas\b|\bbas\d|baryton|baritone|^b\b|^b\d"),
         ):
             if re.search(pattern, text):
                 return kind
@@ -275,7 +295,6 @@ class Piece(BaseModel):
     measures: list[Measure]
     tracks: list[Track]
     sections: list[Section]  # in performance order; they define the playback order
-    key: Key | None = None  # suggested by the importer from the score; a person can set it
     warnings: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -300,6 +319,9 @@ class Piece(BaseModel):
         if len(set(ids)) != len(ids):
             raise ValueError("duplicate track ids")
         for measure in self.measures:
+            if measure.melody is not None and measure.melody not in ids:
+                raise ValueError(f"measure {measure.index}: the melody voice {measure.melody!r} is not one of the tracks {ids}")
+        for measure in self.measures:
             if set(measure.voices) != set(ids):
                 raise ValueError(
                     f"measure {measure.index} must have exactly one VoiceMeasure per track "
@@ -313,6 +335,25 @@ class Piece(BaseModel):
         return PlaybackOrder.from_measure_sequence(
             [m for section in self.sections for m in section.measure_sequence()]
         )
+
+    def measure_keys(self) -> list[Key | None]:
+        """The key of every measure: its own mark, else that of the measure before in notated order
+        (None before the first mark), like ``measure_bpms``."""
+        keys: list[Key | None] = []
+        current: Key | None = None
+        for measure in self.measures:
+            current = measure.key or current
+            keys.append(current)
+        return keys
+
+    def measure_melodies(self) -> list[str | None]:
+        """The track id carrying the main lyrics in every measure (marks carried forward; None before the first)."""
+        voices: list[str | None] = []
+        current: str | None = None
+        for measure in self.measures:
+            current = measure.melody or current
+            voices.append(current)
+        return voices
 
     def measure_bpms(self) -> list[float]:
         """The tempo of every measure in quarter-note BPM.
@@ -364,7 +405,17 @@ class Piece(BaseModel):
     @classmethod
     def load(cls, path: Path) -> Self:
         """Read and validate a piece from a JSON file written by ``save``."""
-        text = path.read_text(encoding="utf-8")
+        try:
+            return cls.from_json(path.read_text(encoding="utf-8"))
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from error
+
+    @classmethod
+    def from_json(cls, text: str) -> Self:
+        """Validate a piece from JSON text, converting an older schema version if need be.
+
+        Raises ``ValueError`` (which includes pydantic's ``ValidationError``) if it is not a piece.
+        """
         data = json.loads(text)
         version = data.get("schema_version") if isinstance(data, dict) else None
         if version == 2:
@@ -373,12 +424,99 @@ class Piece(BaseModel):
         while version in (3, 4):  # 4 added optional lyrics, 5 an optional key: nothing to convert
             version += 1
             data["schema_version"] = version
+        if version == 5:
+            data = cls._upgrade_v5(data)
+            version = data["schema_version"]
+        if version == 6:  # 7 added an optional tempo to sections, which 8 took out again
+            version = data["schema_version"] = 7
+        if version == 7:
+            data = cls._upgrade_v7(data)
+            version = data["schema_version"]
+        if version == 8:
+            data = cls._upgrade_v8(data)
+            version = data["schema_version"]
+        if version == 9:  # 10 added optional chord symbols: nothing to convert
+            version = data["schema_version"] = 10
+        if version == 10:
+            data = cls._upgrade_v10(data)
+            version = data["schema_version"]
         if version != SCHEMA_VERSION:
             raise ValueError(
-                f"{path}: piece has schema version {version}, this version reads "
+                f"piece has schema version {version}, this version reads "
                 f"{SCHEMA_VERSION}; re-import the score"
             )
         return cls.model_validate(data)
+
+    @staticmethod
+    def _upgrade_v10(data: dict[str, Any]) -> dict[str, Any]:
+        """Schema 10 kept the key on sections; 11 has key marks on the measures, like the tempo.
+
+        A section's key becomes the mark of its first bar. (A key used to carry on through the
+        sections in performed order, and now carries on through the bars in notated order.) Two
+        sections that start on the same bar with different keys cannot both be kept.
+        """
+        measures = data.get("measures") or []
+        for section in data.get("sections") or []:
+            key = section.pop("key", None)
+            if key is None or not section.get("segments"):
+                continue
+            first = section["segments"][0]["start"]
+            if not 0 <= first < len(measures):
+                continue
+            existing = measures[first].get("key")
+            if existing is not None and existing != key:
+                data.setdefault("warnings", []).append(
+                    f"sections starting at bar {measures[first].get('number')} had different keys: "
+                    f"kept {key['tonic']} {key['mode']}"
+                )
+            measures[first]["key"] = key
+        data["schema_version"] = 11
+        return data
+
+    @staticmethod
+    def _upgrade_v8(data: dict[str, Any]) -> dict[str, Any]:
+        """Schema 9 stores where each line of lyrics starts; the score's own breaks are not known here,
+        so it is every ``DEFAULT_LINE_BARS`` bars (re-importing finds the score's)."""
+        for index, measure in enumerate(data.get("measures") or []):
+            measure["line_start"] = index % DEFAULT_LINE_BARS == 0
+        data.setdefault("warnings", []).append(
+            f"lyric lines were set to {DEFAULT_LINE_BARS} bars each; re-import the score to use its own line breaks, "
+            "or edit them per bar"
+        )
+        data["schema_version"] = 9
+        return data
+
+    @staticmethod
+    def _upgrade_v7(data: dict[str, Any]) -> dict[str, Any]:
+        """Schema 7 let a section carry a tempo; 8 has the tempo marks of the measures only.
+
+        A section tempo that was set becomes the mark of the section's first bar (which is not quite
+        the same: it is only in force until the next mark), and the piece says so.
+        """
+        measures = data.get("measures") or []
+        for section in data.get("sections") or []:
+            tempo = section.pop("tempo", None)
+            if tempo is None or not section.get("segments"):
+                continue
+            first = section["segments"][0]["start"]
+            if 0 <= first < len(measures):
+                measures[first]["tempo"] = tempo
+                data.setdefault("warnings", []).append(
+                    f"section {section.get('name')!r} had a tempo of its own: it is now the tempo mark "
+                    f"of bar {measures[first].get('number')}"
+                )
+        data["schema_version"] = 8
+        return data
+
+    @staticmethod
+    def _upgrade_v5(data: dict[str, Any]) -> dict[str, Any]:
+        """Schema 5 had one key for the piece; 6 has a key per section, so it moves to the first one."""
+        key = data.pop("key", None)
+        sections = data.get("sections") or []
+        if key is not None and sections and sections[0].get("key") is None:
+            sections[0]["key"] = key
+        data["schema_version"] = 6
+        return data
 
     @staticmethod
     def _upgrade_v2(data: dict[str, Any]) -> dict[str, Any]:

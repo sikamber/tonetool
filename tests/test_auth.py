@@ -239,6 +239,7 @@ def test_every_response_carries_security_headers(client: TestClient):
         assert response.headers["referrer-policy"] == "same-origin"
         assert "default-src 'self'" in response.headers["content-security-policy"]
         assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+        assert "connect-src" not in response.headers["content-security-policy"]  # nothing is fetched from elsewhere
         assert response.headers["cache-control"] == "no-store"
 
 
@@ -345,3 +346,17 @@ def test_make_secret_is_long_and_random(capsys: pytest.CaptureFixture[str]):
     first = capsys.readouterr().out.strip()
     cli.main(["make-secret"])
     assert len(first) >= 48 and first != capsys.readouterr().out.strip()
+
+
+def test_samples_are_served_with_a_cache_lifetime_and_odd_file_names_work(tmp_path: Path):
+    dist = tmp_path / "dist"
+    (dist / "samples" / "piano").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html>")
+    (dist / "samples" / "piano" / "Mp D#0.ogg").write_bytes(b"OggS")
+    client = TestClient(create_app(ServerConfig(static_dir=dist)))
+    found = client.get("/samples/piano/Mp%20D%230.ogg")  # how the browser asks for "Mp D#0.ogg"
+    assert found.status_code == 200 and found.content == b"OggS"
+    assert found.headers["cache-control"] == "public, max-age=604800"
+    missing = client.get("/samples/piano/nothing.ogg")
+    assert missing.status_code == 404 and "cache-control" not in missing.headers
+    assert "cache-control" not in client.get("/").headers  # the page itself is not cached

@@ -1,4 +1,6 @@
-import type { Key, Piece, PieceEdits, Section, VoiceKind } from "../api/types";
+import type { Key, Measure, Piece, PieceEdits, Section, VoiceKind } from "../api/types";
+import { barLyrics } from "./lyrics";
+import { measureBpms, measureKeys, measureMelodies } from "./timeline";
 
 export type Segment = Section["segments"][number];
 
@@ -39,7 +41,7 @@ export function sameSegments(a: readonly Segment[], b: readonly Segment[]): bool
 /**
  * A piece being edited: the saved piece plus the changes made so far. Immutable, so every operation
  * returns a new draft (which suits React state). Only what the server accepts as an edit can change:
- * title, key, track labels and voice kinds, and the sections. Notes, lyrics and tempo cannot.
+ * title, track labels and voice kinds, the sections, and what `MeasureEdit` allows for each bar (its tempo, key and melody-voice marks and whether a lyric line starts there). Notes and lyrics cannot.
  *
  * The server validates the result when it is saved; the rules about sections (ranges, ids) are not
  * repeated here beyond what is needed to turn typed input into values.
@@ -76,11 +78,6 @@ export class PieceDraft {
 
   setTitle(title: string): PieceDraft {
     return this.with({ title });
-  }
-
-  /** Sets the tonal key; null for "not set". */
-  setKey(key: Key | null): PieceDraft {
-    return this.with({ key });
   }
 
   setTrack(trackId: string, change: { label?: string; voice?: VoiceKind }): PieceDraft {
@@ -124,6 +121,42 @@ export class PieceDraft {
     return this.changeSection(id, { segments });
   }
 
+  /** What can be changed about one measure (see `MeasureEdit`). */
+  setMeasure(index: number, change: { tempo?: number | null; line_start?: boolean; key?: Key | null; melody?: string | null }): PieceDraft {
+    return this.with({ measures: this.piece.measures.map((m, i) => (i === index ? { ...m, ...change } : m)) });
+  }
+
+  /** The tempo (quarter-note BPM) each measure plays at: its own mark, else that of the mark before it. */
+  get tempos(): number[] {
+    return measureBpms(this.piece);
+  }
+
+  /** The key of each measure: its own mark, else that of the mark before it (null before the first). */
+  get keys(): (Key | null)[] {
+    return measureKeys(this.piece);
+  }
+
+  /** The id of the voice carrying the main lyrics in each measure, marks carried forward (null before the first). */
+  get melodies(): (string | null)[] {
+    return measureMelodies(this.piece);
+  }
+
+  /** The key a bar would have without a mark of its own: that of the bar before (null for the first bar). */
+  keyBefore(index: number): Key | null {
+    return index > 0 ? (this.keys[index - 1] ?? null) : null;
+  }
+
+  /** The melody voice a bar would have without a mark of its own: that of the bar before (null for the first bar). */
+  melodyBefore(index: number): string | null {
+    return index > 0 ? (this.melodies[index - 1] ?? null) : null;
+  }
+
+  /** What a voice sings in one measure, as a line of text ("" if nothing): to tell the voices apart when choosing one. */
+  lyricsIn(measureIndex: number, trackId: string): string {
+    const measure = this.piece.measures[measureIndex];
+    return measure ? barLyrics(measure, trackId) : "";
+  }
+
   setLyricNumber(id: string, lyricNumber: string | null): PieceDraft {
     return this.changeSection(id, { lyric_number: lyricNumber });
   }
@@ -146,7 +179,7 @@ export class PieceDraft {
   private static editsOf(piece: Piece): PieceEdits {
     return {
       title: piece.title,
-      key: piece.key ?? null,
+      measures: piece.measures.map((m: Measure) => ({ index: m.index, tempo: m.tempo ?? null, line_start: m.line_start, key: m.key ?? null, melody: m.melody ?? null })),
       tracks: piece.tracks.map((t) => ({ id: t.id, label: t.label, voice: t.voice })),
       sections: piece.sections,
     };

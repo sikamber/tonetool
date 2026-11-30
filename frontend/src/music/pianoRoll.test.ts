@@ -1,22 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { KeyColors } from "./keyColors";
 import { PianoRollLayout, pitchName } from "./pianoRoll";
 import { makePiece } from "./testPieces";
 import { TimelineBuilder } from "./timeline";
 
-const C_MAJOR = new KeyColors({ tonic: "C", mode: "major" });
 // 4/4 at 120 bpm: a quarter is 0.5 s, a bar 2 s
 const piece = () =>
   makePiece({
     tracks: ["T0", "T1"],
     bars: [
-      { notes: { T0: [[72, 0, 2], [74, 2, 2]], T1: [[48, 0, 4]] } },
-      { notes: { T0: [[76, 0, 4]], T1: [[50, 0, 4]] } },
+      { notes: { T0: [[72, 0, 2], [74, 2, 2]], T1: [[48, 0, 4]] }, key: { tonic: "C", mode: "major" } },
+      { notes: { T0: [[76, 0, 4]], T1: [[50, 0, 4]] } }, // stays in C major
     ],
     sections: [[[0, 0]], [[1, 1]]],
   });
 const timeline = () => new TimelineBuilder(piece()).build();
-const layout = (extra = {}) => new PianoRollLayout(timeline(), C_MAJOR, { pixelsPerSecond: 100, rowHeight: 10, ...extra });
+const layout = (extra = {}) => new PianoRollLayout(timeline(), { pixelsPerSecond: 100, rowHeight: 10, ...extra });
 
 describe("pitchName", () => {
   it("names pitches with their octave", () => {
@@ -48,14 +46,34 @@ describe("PianoRollLayout", () => {
     expect(l.rows.every((row, i) => row.y === i * 10)).toBe(true);
   });
 
-  it("labels C rows, marks black keys and shades the tonic rows", () => {
+  it("labels C rows and marks black keys", () => {
     const l = layout();
     expect(l.rows.filter((r) => r.label).map((r) => r.label)).toEqual(["C5", "C4", "C3"]);
     expect(l.rows.find((r) => r.pitch === 61 || r.pitch === 49)!.isBlackKey).toBe(true);
     expect(l.rows.find((r) => r.pitch === 62)!.isBlackKey).toBe(false);
-    expect(l.rows.filter((r) => r.isTonic).map((r) => r.pitch)).toEqual([72, 60, 48]);
-    const noKey = new PianoRollLayout(timeline(), new KeyColors(null), { pixelsPerSecond: 100, rowHeight: 10 });
-    expect(noKey.rows.some((r) => r.isTonic)).toBe(false);
+  });
+
+  it("colours by the key in each stretch, which stays until a bar sets another", () => {
+    const l = layout();
+    expect(l.keyRegions.map((r) => [r.x, r.endX, r.colors.hasKey])).toEqual([[0, 400, true]]); // one key: one stretch
+    expect(l.sections.map((s) => [s.x, s.endX])).toEqual([[0, 200], [200, 400]]);
+    const modulating = makePiece({
+      bars: [
+        { notes: { T0: [[62, 0, 4]] }, key: { tonic: "C", mode: "major" } },
+        { notes: { T0: [[62, 0, 4]] }, key: { tonic: "D", mode: "major" } },
+      ],
+      sections: [[[0, 1]]], // the key changes within a section
+    });
+    const m = new PianoRollLayout(new TimelineBuilder(modulating).build(), { pixelsPerSecond: 100, rowHeight: 10 });
+    expect(m.rects.map((r) => r.color.syllable)).toEqual(["re", "do"]); // the same D is re in C and do in D
+    expect(m.keyRegions.map((r) => [r.x, r.endX])).toEqual([[0, 200], [200, 400]]);
+    expect(m.colorsAt(10).offsetOf(62)).toBe(2);
+    expect(m.colorsAt(250).offsetOf(62)).toBe(0);
+    const none = new PianoRollLayout(new TimelineBuilder(makePiece({ bars: [{ notes: {} }], sections: [[[0, 0]]] })).build(), {
+      pixelsPerSecond: 100,
+      rowHeight: 10,
+    });
+    expect(none.keyRegions[0]!.colors.hasKey).toBe(false);
   });
 
   it("colours each note by its place in the key", () => {
@@ -65,24 +83,84 @@ describe("PianoRollLayout", () => {
     expect(l.rects.find((r) => r.pitch === 76)!.color.syllable).toBe("mi");
   });
 
-  it("draws only the visible voices but keeps the pitch range of all of them", () => {
-    const l = layout({ visibleTracks: new Set(["T0"]) });
-    expect(new Set(l.rects.map((r) => r.trackId))).toEqual(new Set(["T0"]));
-    expect([l.lowPitch, l.highPitch]).toEqual([47, 77]); // the bass is hidden, the range does not jump
+  it("prints each voice's syllables, each up to where the next one starts", () => {
+    const sung = makePiece({
+      tracks: ["T0", "T1"],
+      bars: [{ notes: { T0: [[60, 0, 1, undefined, [["1", "Ju", "middle"]]], [62, 1, 1, undefined, [["1", "et"]]]], T1: [[48, 0, 4, undefined, [["1", "la"]]]] } }],
+      sections: [[[0, 0]]],
+      lyricNumbers: ["1"],
+    });
+    const l = new PianoRollLayout(new TimelineBuilder(sung).build(), { pixelsPerSecond: 100, rowHeight: 10 });
+    expect(l.lyricsBetween("T0", 0, 1000).map((m) => [m.text, m.x, m.limitX])).toEqual([["Ju-", 0, 50], ["et", 50, 170]]);
+    expect(l.lyricsBetween("T1", 0, 1000).map((m) => m.text)).toEqual(["la"]);
+    expect(l.lyricsBetween("T0", 60, 1000).map((m) => m.text)).toEqual(["et"]); // "Ju-" ends at 50
+    expect(l.lyricsBetween("nobody", 0, 1000)).toEqual([]);
+  });
+
+  it("places the chords over the roll, each up to where the next begins", () => {
+    const withChords = makePiece({
+      bars: [
+        { notes: { T0: [[60, 0, 4]] }, chords: [[0, "C"], [2, "G/B"]] },
+        { notes: { T0: [[62, 0, 4]] } }, // no chord: G/B goes on
+        { notes: { T0: [[64, 0, 4]] }, chords: [[0, "Am7"]] },
+      ],
+      sections: [[[0, 2]]],
+    });
+    const l = new PianoRollLayout(new TimelineBuilder(withChords).build(), { pixelsPerSecond: 100, rowHeight: 10 });
+    expect(l.chords.map((c) => [c.symbol, c.x, c.limitX])).toEqual([["C", 0, 100], ["G/B", 100, 400], ["Am7", 400, 600]]);
+    expect(l.chordsBetween(120, 130).map((c) => c.symbol)).toEqual(["G/B"]);
+    expect(l.chordsBetween(250, 450).map((c) => c.symbol)).toEqual(["G/B", "Am7"]);
+    expect(layout().chords).toEqual([]);
+  });
+
+  it("prints the melody voice's words for a voice that sings other ones, and nothing where they are the same", () => {
+    const sung = makePiece({
+      tracks: ["T0", "T1"],
+      bars: [
+        { notes: { T0: [[72, 0, 2, undefined, [["1", "Mor", "begin"]]], [74, 2, 2, undefined, [["1", "ning", "end"]]]], T1: [[48, 0, 4, undefined, [["1", "du"]]]] }, melody: "T0" },
+        { notes: { T0: [[72, 0, 4, undefined, [["1", "la"]]]], T1: [[48, 0, 4, undefined, [["1", "la"]]]] } }, // the same words
+      ],
+      sections: [[[0, 1]]],
+      lyricNumbers: ["1"],
+    });
+    const l = new PianoRollLayout(new TimelineBuilder(sung).build(), { pixelsPerSecond: 100, rowHeight: 10 });
+    expect(l.hasMelody).toBe(true);
+    expect(l.melodyLyricsBetween("T1", 0, 1000).map((m) => [m.text, m.x, m.limitX])).toEqual([["Mor-", 0, 100], ["ning", 100, 220]]);
+    expect(l.melodyLyricsBetween("T1", 150, 1000).map((m) => m.text)).toEqual(["ning"]);
+    expect(l.melodyLyricsBetween("T0", 0, 1000)).toEqual([]); // the melody voice itself
+    expect(layout().hasMelody).toBe(false);
+  });
+
+  it("tells where a voice sings, and where a pitch is", () => {
+    const l = layout();
+    expect(l.pitchesOf("T0")).toEqual({ low: 72, high: 76, median: 74 }); // 72, 74, 76
+    expect(l.pitchesOf("T1")).toEqual({ low: 48, high: 50, median: 50 }); // 48, 50
+    expect(l.pitchesOf("nobody")).toBeNull();
+    expect(l.yOfPitch(l.highPitch)).toBe(0);
+    expect(l.yOfPitch(72) - l.yOfPitch(74)).toBe(20); // two semitones at 10 px
   });
 
   it("always has at least an octave of rows", () => {
     const one = makePiece({ bars: [{ notes: { T0: [[60, 0, 4]] } }], sections: [[[0, 0]]] });
-    const l = new PianoRollLayout(new TimelineBuilder(one).build(), C_MAJOR, { pixelsPerSecond: 50, rowHeight: 8 });
+    const l = new PianoRollLayout(new TimelineBuilder(one).build(), { pixelsPerSecond: 50, rowHeight: 8 });
     expect(l.highPitch - l.lowPitch).toBeGreaterThanOrEqual(12);
     expect(l.lowPitch).toBeLessThan(60);
     expect(l.highPitch).toBeGreaterThan(60);
     const empty = makePiece({ bars: [{ notes: {} }], sections: [[[0, 0]]] });
-    expect(new PianoRollLayout(new TimelineBuilder(empty).build(), C_MAJOR, { pixelsPerSecond: 50, rowHeight: 8 }).rects).toEqual([]);
+    expect(new PianoRollLayout(new TimelineBuilder(empty).build(), { pixelsPerSecond: 50, rowHeight: 8 }).rects).toEqual([]);
+  });
+
+  it("lists every performed bar with its printed number, in order", () => {
+    const repeated = makePiece({
+      bars: [{ notes: {} }, { notes: {} }],
+      sections: [[[0, 1]], [[0, 1]]], // the two bars are played twice
+    });
+    const l = new PianoRollLayout(new TimelineBuilder(repeated).build(), { pixelsPerSecond: 100, rowHeight: 10 });
+    expect(l.bars).toEqual([{ number: "1", x: 0 }, { number: "2", x: 200 }, { number: "1", x: 400 }, { number: "2", x: 600 }]);
   });
 
   it("marks where the sections start", () => {
-    expect(layout().sections).toEqual([
+    expect(layout().sections.map(({ id, name, x }) => ({ id, name, x }))).toEqual([
       { id: "s1", name: "S1", x: 0 },
       { id: "s2", name: "S2", x: 200 },
     ]);

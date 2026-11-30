@@ -4,7 +4,7 @@ import type { VoiceSettings } from "../audio/voiceChannel";
 import { makePiece } from "../music/testPieces";
 import { PracticeSet, slug } from "./practiceSet";
 
-const voicesFor = (piece: Piece, instrumentId = "choir"): VoiceSettings[] =>
+const voicesFor = (piece: Piece, instrumentId = "piano"): VoiceSettings[] =>
   piece.tracks.map((t) => ({ trackId: t.id, volume: 0.4, pan: 0.3, muted: true, instrumentId }));
 
 const choir = (labels: string[], title = "Test"): Piece => {
@@ -39,9 +39,9 @@ describe("PracticeSet", () => {
 
   it("tutti resets the mixer but keeps instruments", () => {
     const piece = choir(["S", "A"]);
-    const tutti = new PracticeSet(piece, voicesFor(piece, "organ")).files()[0]!;
+    const tutti = new PracticeSet(piece, voicesFor(piece, "other-instrument")).files()[0]!;
     expect(tutti.voices).toEqual(
-      piece.tracks.map((t) => ({ trackId: t.id, volume: 1, pan: 0, muted: false, instrumentId: "organ" })),
+      piece.tracks.map((t) => ({ trackId: t.id, volume: 1, pan: 0, muted: false, instrumentId: "other-instrument" })),
     );
   });
 

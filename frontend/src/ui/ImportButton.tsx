@@ -12,7 +12,7 @@ export function ImportButton({ onImported }: { onImported: (pieceId: string) => 
       <FilePicker
         className={buttonClass}
         disabled={importPiece.isPending}
-        onFile={(file) => importPiece.mutate(file, { onSuccess: (summary) => onImported(summary.id) })}
+        onFiles={([file]) => importPiece.mutate(file!, { onSuccess: (summary) => onImported(summary.id) })}
       >
         Import score…
       </FilePicker>

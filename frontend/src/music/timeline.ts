@@ -5,16 +5,30 @@
  * notated structure into performance time. Differences from the Python version: the sequence is
  * built section by section (so every span knows its section), and notes are sorted by start time.
  */
-import type { Measure, Note, Piece, Section } from "../api/types";
+import type { Key, Measure, Note, Piece, Section } from "../api/types";
+
+/** A chord symbol over the performance: from where it is written to the next chord (or the end). */
+export interface ChordEvent {
+  symbol: string;
+  startSec: number;
+  endSec: number;
+}
 
 export interface MeasureSpan {
   position: number; // 0-based position in the performed sequence
   sourceMeasure: number; // notated measure index
+  number: string; // the measure's printed number
   sectionId: string;
   startSec: number;
   endSec: number;
   beatSecs: number;
   beats: number;
+  /** A line of lyrics starts at this bar (stored on the measure). */
+  lineStart: boolean;
+  /** The key in force in this bar. */
+  key: Key | null;
+  /** The id of the voice that carries the main lyrics in this bar (null if none is set). */
+  melody: string | null;
 }
 
 /** The syllable sung on a note, in the lyric line of its section. */
@@ -43,18 +57,37 @@ export interface SectionSpan {
   name: string;
   startSec: number;
   endSec: number;
+  /** The key in force at the start of this section (it may change within it). */
+  key: Key | null;
+}
+
+/** One metronome beat. The first beat of every performed measure is the accented one. */
+export interface Beat {
+  startSec: number;
+  accent: boolean;
 }
 
 export class Timeline {
+  private beatList: readonly Beat[] | null = null;
+
   constructor(
     readonly spans: readonly MeasureSpan[],
     readonly notes: readonly ScheduledNote[],
     readonly sections: readonly SectionSpan[],
+    readonly chords: readonly ChordEvent[] = [],
   ) {}
 
   /** Total length in seconds. */
   get duration(): number {
     return this.spans.at(-1)?.endSec ?? 0;
+  }
+
+  /** Every beat of the performance, in order (compound meters beat in dotted units, see `beatLength`). */
+  get beats(): readonly Beat[] {
+    this.beatList ??= this.spans.flatMap((span) =>
+      Array.from({ length: span.beats }, (_, i) => ({ startSec: span.startSec + i * span.beatSecs, accent: i === 0 })),
+    );
+    return this.beatList;
   }
 
   /** The performed measure sounding at `seconds` (for cursor following). */
@@ -112,6 +145,24 @@ export function measureBpms(piece: Piece): number[] {
   });
 }
 
+/** The key of every measure: its own mark, else that of the measure before in notated order (null before the first). */
+export function measureKeys(piece: Piece): (Key | null)[] {
+  let current: Key | null = null;
+  return piece.measures.map((measure) => {
+    current = measure.key ?? current;
+    return current;
+  });
+}
+
+/** The id of the track that carries the main lyrics in every measure (marks carried forward; null before the first). */
+export function measureMelodies(piece: Piece): (string | null)[] {
+  let current: string | null = null;
+  return piece.measures.map((measure) => {
+    current = measure.melody ?? current;
+    return current;
+  });
+}
+
 const EPSILON = 1e-6;
 
 /** The syllable of `note` on the lyric line that `section` sings (see `Section.lyric_number`). */
@@ -143,13 +194,17 @@ export class TimelineBuilder {
     const spans: MeasureSpan[] = [];
     const notes: ScheduledNote[] = [];
     const sections: SectionSpan[] = [];
+    const chords: ChordEvent[] = [];
     const held = new Map<string, ScheduledNote>(); // `${track}:${pitch}` -> latest note of that pitch
     let clock = 0;
     let position = 0;
+    const keys = measureKeys(this.piece);
+    const melodies = measureMelodies(this.piece);
 
     for (const section of this.piece.sections) {
       const sectionStart = clock;
-      for (const index of this.measureSequence(section)) {
+      const sequence = this.measureSequence(section);
+      for (const index of sequence) {
         const measure = this.piece.measures[index]!;
         const secondsPerQuarter = 60 / (bpms[index]! * this.tempoScale);
         const lengthSec = measure.length * secondsPerQuarter;
@@ -157,12 +212,20 @@ export class TimelineBuilder {
         spans.push({
           position,
           sourceMeasure: index,
+          number: measure.number,
           sectionId: section.id,
           startSec: clock,
           endSec: clock + lengthSec,
           beatSecs: beat * secondsPerQuarter,
           beats: Math.max(1, Math.round(measure.length / beat)),
+          lineStart: measure.line_start,
+          key: keys[index] ?? null,
+          melody: melodies[index] ?? null,
         });
+        for (const chord of measure.chords ?? []) {
+          const startSec = clock + chord.offset * secondsPerQuarter;
+          chords.push({ symbol: chord.symbol, startSec, endSec: clock + lengthSec });
+        }
         for (const [trackId, voice] of Object.entries(measure.voices ?? {})) {
           for (const note of voice.notes ?? []) {
             const startSec = clock + note.offset * secondsPerQuarter;
@@ -192,10 +255,12 @@ export class TimelineBuilder {
         clock += lengthSec;
         position += 1;
       }
-      sections.push({ id: section.id, name: section.name, startSec: sectionStart, endSec: clock });
+      sections.push({ id: section.id, name: section.name, startSec: sectionStart, endSec: clock, key: keys[sequence[0]!] ?? null });
     }
     notes.sort((a, b) => a.startSec - b.startSec);
-    return new Timeline(spans, notes, sections);
+    // a chord sounds until the next one is written (a bar without a chord goes on with the last)
+    for (const [i, chord] of chords.entries()) chord.endSec = chords[i + 1]?.startSec ?? clock;
+    return new Timeline(spans, notes, sections, chords);
   }
 
   private measureSequence(section: Section): number[] {

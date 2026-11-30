@@ -13,9 +13,11 @@ from pathlib import Path
 
 import music21 as m21
 
+from .chords import ChordReader
 from .keys import KeySuggester
 from .lyrics import LyricVerses
-from .models import Lyric, Measure, Note, Piece, Section, Syllabic, Track, VoiceKind, VoiceMeasure
+from .melody import MelodyGuesser
+from .models import Key, Lyric, Measure, Note, Piece, Section, Syllabic, Track, VoiceKind, VoiceMeasure
 from .structure import SuggestedStructure, read_musicxml_root
 
 DEFAULT_BPM = 100.0
@@ -71,6 +73,10 @@ class ScoreImporter:
         # printed numbers come from the XML (music21 renumbers some cases)
         for measure, collection in zip(measures, structure.measure_mark_collections):
             measure.number = collection.number
+        for measure, starts_line in zip(measures, structure.line_starts()):
+            measure.line_start = starts_line
+        for measure, chords in zip(measures, ChordReader(score).read(len(measures))):
+            measure.chords = chords
         if keep_sections is not None:
             too_far = [s.id for s in keep_sections if any(g.end >= len(measures) for g in s.segments)]
             if too_far:
@@ -92,11 +98,19 @@ class ScoreImporter:
             measures=measures,
             tracks=tracks,
             sections=sections,
-            key=KeySuggester(score).suggest(),
             warnings=[*self.warnings, *structure.warnings],
         )
+        self._suggest_key(piece, KeySuggester(score).suggest())
         LyricVerses(piece).assign()
+        for measure, melody in zip(piece.measures, MelodyGuesser(piece).suggest()):
+            measure.melody = melody
         return piece
+
+    @staticmethod
+    def _suggest_key(piece: Piece, suggestion: Key | None) -> None:
+        """Mark the first bar with the key suggested by the score."""
+        if suggestion is not None and piece.measures[0].key is None:
+            piece.measures[0].key = suggestion
 
     # -- measures and tempo -------------------------------------------------------------------
 
@@ -227,6 +241,8 @@ class ScoreImporter:
         for voice_id, container in self._voices_of(measure):
             notes = by_voice.setdefault(voice_id, [])
             for element in container.notes:
+                if isinstance(element, m21.harmony.Harmony):
+                    continue  # a chord symbol is not sung or played (see ChordReader), though music21 makes it a Chord
                 offset = float(element.getOffsetInHierarchy(measure))
                 duration = float(element.duration.quarterLength)
                 lyrics = self._lyrics_of(element)  # a chord is sung once: its first note carries them
@@ -244,7 +260,10 @@ class ScoreImporter:
         voices: list[tuple[str, m21.stream.Stream]] = [
             (str(v.id), v) for v in measure.getElementsByClass(m21.stream.Voice)
         ]
-        if any(isinstance(el, (m21.note.Note, m21.chord.Chord)) for el in measure):
+        if any(
+            isinstance(el, (m21.note.Note, m21.chord.Chord)) and not isinstance(el, m21.harmony.Harmony)
+            for el in measure
+        ):
             voices.insert(0, ("1", measure))
         return voices
 

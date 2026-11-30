@@ -14,3 +14,4 @@ examples/*.wav
 examples/*.piece.json
 tonetool.toml
 .env
+frontend/public/samples

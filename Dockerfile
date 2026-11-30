@@ -6,6 +6,10 @@ FROM node:22-slim AS frontend
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
+# the instrument samples, in a layer of their own so that changing the code does not download them again
+COPY frontend/samples.json ./
+COPY frontend/scripts ./scripts
+RUN node scripts/fetch-samples.mjs
 COPY frontend/ ./
 RUN npm run build
 

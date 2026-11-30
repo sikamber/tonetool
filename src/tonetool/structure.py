@@ -14,7 +14,10 @@ from pathlib import Path
 
 from lxml import etree
 
-from .models import PlaybackOrder, Section
+from .models import DEFAULT_LINE_BARS, PlaybackOrder, Section
+
+_DOUBLE_BAR_STYLES = {"light-light", "light-heavy", "heavy-light", "heavy-heavy"}
+_MAX_LABEL_LENGTH = 30  # longer bold text is a title or a performance note, not a section name
 
 _JUMP_TEXT = re.compile(
     r"\b(d\.?\s?[cs]\.?|da\s+capo|dal\s+segno|fine|to\s+coda|al\s+coda|coda)\b", re.I
@@ -74,6 +77,10 @@ class MeasureMarkCollection:
         None  # set when the measure sits in a volta bracket
     )
     rehearsal: str | None = None
+    new_system: bool = False  # the score starts a new line of music (system or page) at this bar
+    label: str | None = None  # a bold text direction such as "Vers 1" (a section name, not a jump)
+    double_before: bool = False  # a double (or final) barline on the left, or on the previous bar's right
+    double_after: bool = False  # a double (or final) barline on the right
     segno: set[str] = field(default_factory=set)  # targets defined here
     coda: set[str] = field(default_factory=set)
     dacapo: bool = False
@@ -121,11 +128,28 @@ class SuggestedStructure:
                 ending = barline.find("ending")
                 if ending is not None and ending.get("type") in ("stop", "discontinue"):
                     active_ending = None
+            for barline in measure.findall("barline"):
+                style = barline.findtext("bar-style")
+                if style in _DOUBLE_BAR_STYLES and barline.find("repeat") is None and barline.find("ending") is None:
+                    if barline.get("location") == "left":
+                        m.double_before = True
+                    else:
+                        m.double_after = True
+            for printing in measure.findall("print"):
+                if "yes" in (printing.get("new-system"), printing.get("new-page")):
+                    m.new_system = True
             for rehearsal in measure.iter("rehearsal"):
                 m.rehearsal = (rehearsal.text or "").strip() or m.rehearsal
             for words in measure.iter("words"):
                 text = (words.text or "").strip()
-                if text and _JUMP_TEXT.search(text):
+                is_heading = (
+                    words.get("font-weight") == "bold"
+                    and len(text) <= _MAX_LABEL_LENGTH
+                    and (not _JUMP_TEXT.search(text) or text.lower() == "coda")  # a bare "Coda" heads the coda
+                )
+                if is_heading:
+                    m.label = m.label or text
+                elif text and _JUMP_TEXT.search(text):
                     m.jump_text.append(text)
             for sound in measure.iter("sound"):
                 if segno := sound.get("segno"):
@@ -141,6 +165,8 @@ class SuggestedStructure:
                 if sound.get("fine"):
                     m.fine = True
             marks.append(m)
+        for before, after in zip(marks, marks[1:]):
+            after.double_before = after.double_before or before.double_after
         return marks
 
     # -- sections -----------------------------------------------------------------------------
@@ -152,8 +178,12 @@ class SuggestedStructure:
         wherever the music jumps back (a repeat or D.S.), so each pass through a repeated passage
         becomes its own section. A pass that skips forward (past a first ending, or to a coda)
         stays one section made of several ranges. The playback order is these sections in order.
+
+        A double barline also starts a section, and a section is named after the bold text direction
+        in it ("Vers 1", "Omkvæd"), when the score has one and no rehearsal mark.
         """
         marks = self.measure_mark_collections
+        names = self._block_names()
         sequence = self._performed_sequence()
         passes: list[list[int]] = []
         for position, index in enumerate(sequence):
@@ -163,6 +193,7 @@ class SuggestedStructure:
                 or jumped_back
                 or marks[index].rehearsal
                 or marks[index].forward_repeat
+                or marks[index].double_before
             ):
                 passes.append([])
             passes[-1].append(index)
@@ -170,7 +201,8 @@ class SuggestedStructure:
         sections: list[Section] = []
         times_used: dict[str, int] = {}  # so a repeated pass reads "A", then "A (2)"
         for number, measure_indices in enumerate(passes, start=1):
-            name = marks[measure_indices[0]].rehearsal or f"Section {number}"
+            first = measure_indices[0]
+            name = marks[first].rehearsal or names.get(first) or f"Section {number}"
             times_used[name] = times_used.get(name, 0) + 1
             if times_used[name] > 1:
                 name = f"{name} ({times_used[name]})"
@@ -182,6 +214,38 @@ class SuggestedStructure:
                 )
             )
         return sections
+
+    def line_starts(self) -> list[bool]:
+        """For each bar, whether a line of lyrics starts there.
+
+        The score's own system breaks (``<print new-system="yes">``) are used when it has any past the
+        first bar; if it has none (or does not say), a line is ``DEFAULT_LINE_BARS`` bars.
+        """
+        marks = self.measure_mark_collections
+        if any(m.new_system for m in marks[1:]):
+            return [i == 0 or m.new_system for i, m in enumerate(marks)]
+        return [i % DEFAULT_LINE_BARS == 0 for i in range(len(marks))]
+
+    def _block_names(self) -> dict[int, str]:
+        """Bar index of the start of each stretch between double barlines -> its bold label.
+
+        A label is usually written over the first bar of its section. Some scores put it over the last
+        bar of the section before (the text hangs over the barline); a label in the last bar of a
+        stretch of several bars is read as naming the stretch after it.
+        """
+        marks = self.measure_mark_collections
+        starts = [i for i, m in enumerate(marks) if i == 0 or m.double_before]
+        names: dict[int, str] = {}
+        for position, start in enumerate(starts):
+            end = (starts[position + 1] if position + 1 < len(starts) else len(marks)) - 1
+            for index in range(start, end + 1):
+                label = marks[index].label
+                if label is None:
+                    continue
+                hangs_over = index == end and end > start and position + 1 < len(starts)
+                target = starts[position + 1] if hangs_over else start
+                names.setdefault(target, label)
+        return names
 
     # -- playback order -----------------------------------------------------------------------
 

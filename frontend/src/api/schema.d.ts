@@ -77,6 +77,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pieces/json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Piece File
+         * @description Store a piece file under ``id``: a new piece, or a replacement of the one with that id.
+         */
+        post: operations["import_piece_file_api_pieces_json_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pieces/{piece_id}/score": {
         parameters: {
             query?: never;
@@ -105,10 +125,27 @@ export interface components {
             /** Id */
             id?: string | null;
         };
+        /** Body_import_piece_file_api_pieces_json_post */
+        Body_import_piece_file_api_pieces_json_post: {
+            /** File */
+            file: string;
+            /** Id */
+            id: string;
+        };
         /** Body_replace_score_api_pieces__piece_id__score_post */
         Body_replace_score_api_pieces__piece_id__score_post: {
             /** File */
             file: string;
+        };
+        /**
+         * ChordMark
+         * @description A chord symbol over a measure, as printed in the score ("Bb/D", "Ebmaj9").
+         */
+        ChordMark: {
+            /** Offset */
+            offset: number;
+            /** Symbol */
+            symbol: string;
         };
         /** Credentials */
         Credentials: {
@@ -176,10 +213,39 @@ export interface components {
              * @default 4
              */
             beat_unit: number;
+            /**
+             * Line Start
+             * @default false
+             */
+            line_start: boolean;
+            key?: components["schemas"]["Key"] | null;
+            /** Melody */
+            melody?: string | null;
+            /** Chords */
+            chords?: components["schemas"]["ChordMark"][];
             /** Voices */
             voices?: {
                 [key: string]: components["schemas"]["VoiceMeasure"];
             };
+        };
+        /**
+         * MeasureEdit
+         * @description The editable part of a measure: its tempo, key and melody-voice marks and whether a line of lyrics starts there. What
+         *     else about a bar can be edited is added here, one field at a time.
+         *
+         *     ``tempo`` is quarter-note BPM where a mark sits, and ``null`` where the tempo is inherited from
+         *     the measure before in notated order (see ``Piece.measure_bpms``); the first bar must have one.
+         */
+        MeasureEdit: {
+            /** Index */
+            index: number;
+            /** Tempo */
+            tempo: number | null;
+            /** Line Start */
+            line_start: boolean;
+            key: components["schemas"]["Key"] | null;
+            /** Melody */
+            melody: string | null;
         };
         /**
          * Mode
@@ -209,7 +275,7 @@ export interface components {
         Piece: {
             /**
              * Schema Version
-             * @default 5
+             * @default 11
              */
             schema_version: number;
             /** Title */
@@ -224,23 +290,34 @@ export interface components {
             tracks: components["schemas"]["Track"][];
             /** Sections */
             sections: components["schemas"]["Section"][];
-            key?: components["schemas"]["Key"] | null;
             /** Warnings */
             warnings?: string[];
         };
         /**
          * PieceEdits
-         * @description Everything about a piece that can be changed in the app. Notes, lyrics and tempo cannot:
-         *     they come from the MusicXML score.
+         * @description Everything about a piece that can be changed in the app: its title, voices, sections (with
+         *     their keys) and the editable parts of its measures. Notes and lyrics cannot: they come from the
+         *     MusicXML score.
          */
         PieceEdits: {
             /** Title */
             title: string;
-            key: components["schemas"]["Key"] | null;
+            /** Measures */
+            measures: components["schemas"]["MeasureEdit"][];
             /** Tracks */
             tracks: components["schemas"]["TrackEdit"][];
             /** Sections */
             sections: components["schemas"]["Section"][];
+        };
+        /**
+         * PieceFileResult
+         * @description What importing a piece file did.
+         */
+        PieceFileResult: {
+            /** Id */
+            id: string;
+            /** Created */
+            created: boolean;
         };
         /**
          * PieceSummary
@@ -621,6 +698,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_piece_file_api_pieces_json_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_piece_file_api_pieces_json_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PieceFileResult"];
+                };
             };
             /** @description Validation Error */
             422: {

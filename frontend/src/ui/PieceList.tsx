@@ -4,14 +4,16 @@ interface Props {
   pieces: PieceSummary[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** One narrow column without the space under it, for inside a dropdown. */
+  compact?: boolean;
 }
 
-export function PieceList({ pieces, selectedId, onSelect }: Props) {
+export function PieceList({ pieces, selectedId, onSelect, compact = false }: Props) {
   if (pieces.length === 0) {
     return <p className="text-zinc-400">No pieces configured. Add some to tonetool.toml.</p>;
   }
   return (
-    <ul className="mb-8 grid gap-2 sm:grid-cols-2">
+    <ul className={compact ? "grid gap-2" : "mb-8 grid gap-2 sm:grid-cols-2"}>
       {pieces.map((piece) => {
         const selected = piece.id === selectedId;
         return (

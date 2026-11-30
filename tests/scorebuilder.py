@@ -33,6 +33,10 @@ class Bar:
     rehearsal: str | None = None
     sound: dict[str, str] = field(default_factory=dict)  # e.g. {"dacapo": "yes"}
     words: str | None = None
+    chords: list[tuple[float, str, str, str | None]] = field(default_factory=list)  # (offset, root, kind, bass)
+    new_system: bool = False  # the score starts a new system (line of music) here
+    label: str | None = None  # a bold text direction, as scores write section names
+    double_after: bool = False  # a double barline after this bar
     number: str | None = None  # printed number override
     implicit: bool = False
     tempo: int | None = None  # a metronome mark on this bar (the first bar uses build_musicxml's bpm)
@@ -99,9 +103,22 @@ def _key_xml(key: tuple[int, str | None] | None) -> str:
     return f"<key><fifths>{fifths}</fifths>{f'<mode>{mode}</mode>' if mode else ''}</key>"
 
 
+def _note_name_xml(tag: str, name: str) -> str:
+    """``<root-step>``-style markup for a note name such as ``Bb`` or ``F#``."""
+    alter = {"b": -1, "#": 1}.get(name[1:], 0)
+    return f"<{tag}-step>{name[0]}</{tag}-step>" + (f"<{tag}-alter>{alter}</{tag}-alter>" if alter else "")
+
+
+def _harmony_xml(offset: float, root: str, kind: str, bass: str | None) -> str:
+    """A ``<harmony>`` at ``offset`` quarter notes into the bar."""
+    bass_xml = f"<bass>{_note_name_xml('bass', bass)}</bass>" if bass else ""
+    shift = f"<offset>{round(offset * DIVISIONS)}</offset>" if offset else ""
+    return f"<harmony><root>{_note_name_xml('root', root)}</root><kind>{kind}</kind>{bass_xml}{shift}</harmony>"
+
+
 def _measure_xml(
     bar: Bar, number: str, part_name: str, first: bool, bpm: int, time: tuple[int, int],
-    key: tuple[int, str | None] | None = (0, None),
+    key: tuple[int, str | None] | None = (0, None), with_chords: bool = False,
 ) -> str:
     """One ``<measure>`` of one part, including its structural markings."""
     out = [f'<measure number="{number}"{" implicit=\"yes\"" if bar.implicit else ""}>']
@@ -123,6 +140,15 @@ def _measure_xml(
         )
     if bar.words:
         out.append(f"<direction><direction-type><words>{escape(bar.words)}</words></direction-type></direction>")
+    if with_chords:  # like most scores, the chord symbols are written over the first part only
+        for offset, root, kind, bass in bar.chords:
+            out.append(_harmony_xml(offset, root, kind, bass))
+    if bar.new_system:
+        out.append('<print new-system="yes"/>')
+    if bar.label:
+        out.append(
+            f'<direction><direction-type><words font-weight="bold">{escape(bar.label)}</words></direction-type></direction>'
+        )
     if bar.sound:
         attrs = " ".join(f'{k}="{v}"' for k, v in bar.sound.items())
         out.append(f"<direction><direction-type><words/></direction-type><sound {attrs}/></direction>")
@@ -147,6 +173,8 @@ def _measure_xml(
         right += '<ending number="1" type="stop"/>'
     if bar.backward_repeat:
         right += '<repeat direction="backward"/>'
+    if bar.double_after:
+        right = "<bar-style>light-light</bar-style>" + right
     if right:
         out.append(f'<barline location="right">{right}</barline>')
     out.append("</measure>")
@@ -164,7 +192,7 @@ def build_musicxml(
     body = []
     for i, name in enumerate(parts):
         measures = "".join(
-            _measure_xml(bar, bar.number or str(n + 1), name, n == 0, bpm, time, key)
+            _measure_xml(bar, bar.number or str(n + 1), name, n == 0, bpm, time, key, with_chords=i == 0)
             for n, bar in enumerate(bars)
         )
         body.append(f'<part id="P{i + 1}">{measures}</part>')
@@ -213,6 +241,30 @@ def endings_score() -> tuple[list[str], list[Bar]]:
         _bar("G5/w", "B4/w", rehearsal="B"),
         _bar("C5/w", "E4/w"),
     ]
+
+
+def verses_score() -> tuple[list[str], list[Bar]]:
+    """Intro (1-2), verse (3-5), chorus (6-8), split by double barlines; labels as MusicXML tools write them."""
+    return PARTS, [
+        _bar("C5/w", "E4/w", label="Intro"),
+        _bar("D5/w", "F4/w", double_after=True),
+        _bar("E5/w", "G4/w", label="Vers"),
+        _bar("F5/w", "A4/w"),
+        _bar("G5/w", "B4/w", label="Omkvæd", double_after=True),  # hangs over the barline
+        _bar("C5/w", "E4/w"),
+        _bar("D5/w", "F4/w"),
+        _bar("E5/w", "G4/w"),
+    ]
+
+
+def chords_score() -> tuple[list[str], list[Bar]]:
+    """Four bars with chord symbols: a plain one, two in a bar, flats, sharps, slash chords and no chord."""
+    parts, bars = simple_score()
+    bars[0].chords = [(0, "C", "major", None)]
+    bars[1].chords = [(0, "A", "minor-seventh", None), (2, "Bb", "major-ninth", "D")]
+    bars[2].chords = [(0, "F#", "half-diminished", None)]
+    bars[3].chords = [(0, "G", "dominant", "B"), (3, "C", "none", None)]
+    return parts, bars
 
 
 def dal_segno_score() -> tuple[list[str], list[Bar]]:

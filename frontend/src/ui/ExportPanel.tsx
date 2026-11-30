@@ -5,6 +5,7 @@ import { usePlayerState } from "../audio/hooks";
 import type { AudioFormat } from "../export/encoders";
 import { downloadFile, PracticeExporter, type ExportedFile } from "../export/practiceExporter";
 
+/** Download the current mix, or the practice set (a zip of every voice): shown in a popup of the playback bar. */
 export function ExportPanel({ piece, player }: { piece: Piece; player: Player }) {
   const state = usePlayerState(player);
   const exporter = useMemo(() => new PracticeExporter(piece), [piece]);
@@ -29,9 +30,8 @@ export function ExportPanel({ piece, player }: { piece: Piece; player: Player })
     "rounded-md border border-zinc-700 px-3 py-2 text-sm hover:bg-zinc-800 disabled:cursor-wait disabled:opacity-50";
 
   return (
-    <section>
-      <h3 className="mb-2 text-sm font-medium uppercase tracking-wide text-zinc-400">Download</h3>
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-900 p-4">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           disabled={busy}
@@ -71,10 +71,10 @@ export function ExportPanel({ piece, player }: { piece: Piece; player: Player })
         </span>
         {error && <span className="text-sm text-red-400">Export failed: {error}</span>}
       </div>
-      <p className="mt-2 text-xs text-zinc-500">
-        "Current mix" uses the mixer and tempo as set now. The zip ignores them: it always has the tutti
+      <p className="text-xs text-zinc-500">
+        "Current mix" uses the mixer, tempo and metronome as set now. The zip ignores them: it always has the tutti
         plus each voice alone, prominent and left-vs-right, at the notated tempo.
       </p>
-    </section>
+    </div>
   );
 }

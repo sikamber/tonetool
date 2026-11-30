@@ -1,9 +1,8 @@
-import type { Piece } from "../api/types";
 import { usePlaybackPosition, usePlayerState } from "../audio/hooks";
-import type { Player } from "../audio/player";
+import type { PanelProps } from "./panels";
 import { describeSection } from "../music/sections";
 
-export function SectionStrip({ piece, player }: { piece: Piece; player: Player }) {
+export function SectionStrip({ piece, player }: PanelProps) {
   const { status } = usePlayerState(player);
   const { sectionId } = usePlaybackPosition(player);
 

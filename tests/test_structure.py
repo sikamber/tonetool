@@ -129,3 +129,52 @@ def test_playback_order_compression_roundtrip():
     order = PlaybackOrder.from_measure_sequence([0, 1, 2, 1, 2, 4])
     assert [(s.start, s.end) for s in order.segments] == [(0, 2), (1, 2), (4, 4)]
     assert order.measure_sequence() == [0, 1, 2, 1, 2, 4]
+
+
+def test_double_barlines_start_sections_named_by_bold_labels(import_score):
+    piece = import_score(sb.verses_score())
+    # "Omkvæd" is written over the last bar of the verse but names the chorus after it
+    assert [(s.name, ranges(s)) for s in piece.sections] == [
+        ("Intro", [(0, 1)]),
+        ("Vers", [(2, 4)]),
+        ("Omkvæd", [(5, 7)]),
+    ]
+    assert piece.playback_order.measure_sequence() == list(range(8))
+
+
+def test_unlabelled_double_barline_sections_are_numbered_and_repeat_barlines_do_not_split(import_score):
+    parts, bars = sb.verses_score()
+    for bar in bars:
+        bar.label = None
+    assert [s.name for s in import_score((parts, bars)).sections] == ["Section 1", "Section 2", "Section 3"]
+    assert len(import_score(sb.endings_score()).sections) == 3
+
+
+def test_a_bold_coda_heading_names_a_section_and_is_not_a_jump(import_score):
+    parts, bars = sb.verses_score()
+    bars[5].label = "Coda"
+    piece = import_score((parts, bars))
+    assert [s.name for s in piece.sections] == ["Intro", "Vers", "Omkvæd"]  # the chorus label came first
+    bars[4].label = None
+    piece = import_score((parts, bars))
+    assert piece.sections[2].name == "Coda"
+    assert piece.warnings == []
+
+
+def line_starts(piece):
+    return [m.line_start for m in piece.measures]
+
+
+def test_lyric_lines_follow_the_scores_system_breaks(import_score):
+    parts, bars = sb.verses_score()  # 8 bars
+    for i in (0, 3, 4):
+        bars[i].new_system = True
+    assert line_starts(import_score((parts, bars))) == [True, False, False, True, True, False, False, False]
+
+
+def test_lyric_lines_are_four_bars_when_the_score_has_no_system_breaks(import_score):
+    piece = import_score(sb.verses_score())
+    assert line_starts(piece) == [True, False, False, False, True, False, False, False]
+    parts, bars = sb.verses_score()
+    bars[0].new_system = True  # the first system break alone says nothing
+    assert line_starts(import_score((parts, bars))) == line_starts(piece)
