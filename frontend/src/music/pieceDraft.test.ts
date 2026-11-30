@@ -61,6 +61,19 @@ describe("PieceDraft", () => {
     expect(edited.setTitle("Test").setTrack("T1", { label: "T1", voice: "other" }).dirty).toBe(false);
   });
 
+  it("sets and clears swing marks, carried forward like the tempo, and is clean again when changed back", () => {
+    const swung = { amount: 0.667, unit: "sixteenth" as const };
+    const draft = PieceDraft.from(makePiece({ bars: [{ notes: {} }, { notes: {} }, { notes: {} }, { notes: {} }], sections: [[[0, 3]]] }));
+    expect(draft.swings.map((x) => x.amount)).toEqual([0.5, 0.5, 0.5, 0.5]);
+    const edited = draft.setMeasure(2, { swing: swung });
+    expect(edited.dirty).toBe(true);
+    expect(edited.swings.map((x) => x.unit + x.amount)).toEqual(["eighth0.5", "eighth0.5", "sixteenth0.667", "sixteenth0.667"]);
+    expect(edited.toEdits().measures.map((m) => m.swing)).toEqual([null, null, swung, null]);
+    expect(edited.swingBefore(2)?.amount).toBe(0.5); // clearing the mark on bar 3 gives what comes before, not its own
+    expect(edited.swingBefore(0)).toBeNull();
+    expect(edited.setMeasure(2, { swing: null }).dirty).toBe(false);
+  });
+
   it("sets and clears the key marks of bars, and is clean again when changed back", () => {
     const draft = PieceDraft.from(
       makePiece({
@@ -105,10 +118,10 @@ describe("PieceDraft", () => {
 
     it("lists every bar's tempo mark in the edits, null where it is inherited", () => {
       expect(PieceDraft.from(bars).toEdits().measures).toEqual([
-        { index: 0, tempo: 100, line_start: true, key: null, melody: null },
-        { index: 1, tempo: null, line_start: false, key: null, melody: null },
-        { index: 2, tempo: null, line_start: false, key: null, melody: null },
-        { index: 3, tempo: null, line_start: false, key: null, melody: null },
+        { index: 0, tempo: 100, line_start: true, key: null, melody: null, swing: null },
+        { index: 1, tempo: null, line_start: false, key: null, melody: null, swing: null },
+        { index: 2, tempo: null, line_start: false, key: null, melody: null, swing: null },
+        { index: 3, tempo: null, line_start: false, key: null, melody: null, swing: null },
       ]);
     });
 

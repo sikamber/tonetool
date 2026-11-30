@@ -34,7 +34,7 @@ def edits_of(piece: dict) -> dict:
     """The PUT body that changes nothing."""
     return {
         "title": piece["title"],
-        "measures": [{"index": m["index"], "tempo": m["tempo"], "line_start": m["line_start"], "key": m["key"], "melody": m["melody"]} for m in piece["measures"]],
+        "measures": [{"index": m["index"], "tempo": m["tempo"], "line_start": m["line_start"], "key": m["key"], "melody": m["melody"], "swing": m["swing"]} for m in piece["measures"]],
         "tracks": [{"id": t["id"], "label": t["label"], "voice": t["voice"]} for t in piece["tracks"]],
         "sections": piece["sections"],
     }
@@ -442,7 +442,7 @@ def test_an_older_schema_version_is_converted(client: TestClient, imported: dict
     old["measures"] = [{k: v for k, v in m.items() if k not in ("key", "melody")} for m in imported["measures"]]
     assert put_file(client, "Old", piece_file(old)).status_code == 200
     saved = client.get("/api/pieces/Old").json()
-    assert saved["schema_version"] == 11
+    assert saved["schema_version"] == 12
     assert marks(saved, "key")[0] == {"tonic": "G", "mode": "major"}  # the piece's key went to its first section, then its first bar
 
 
@@ -503,3 +503,37 @@ def test_an_old_piece_gets_lines_of_four_bars_and_a_note_about_it(imported: dict
     piece = Piece.from_json(json.dumps(old))
     assert [m.line_start for m in piece.measures] == [True, False, False, False, True, False]
     assert any("lyric lines" in w for w in piece.warnings)
+
+
+# -- swing marks --------------------------------------------------------------------------------
+
+
+def test_swing_marks_can_be_set_and_cleared_per_bar(client: TestClient, imported: dict):
+    assert [m["swing"] for m in imported["measures"]] == [None] * 6  # the score says nothing: straight
+    edits = edits_of(imported)
+    edits["measures"][0]["swing"] = {"amount": 0.5, "unit": "eighth"}  # an explicit "straight"
+    edits["measures"][2]["swing"] = {"amount": 0.667, "unit": "sixteenth"}
+    saved = client.put("/api/pieces/Song", json=edits).json()
+    assert [m["swing"] for m in saved["measures"]] == [
+        {"amount": 0.5, "unit": "eighth"}, None, {"amount": 0.667, "unit": "sixteenth"}, None, None, None,
+    ]
+    edits["measures"][2]["swing"] = None
+    assert client.put("/api/pieces/Song", json=edits).json()["measures"][2]["swing"] is None
+
+
+@pytest.mark.parametrize(
+    "swing",
+    [{"amount": 0.3, "unit": "eighth"}, {"amount": 0.95, "unit": "eighth"}, {"amount": 0.6, "unit": "thirty-second"}, {"unit": "eighth"}, 0.6],
+)
+def test_a_swing_that_cannot_be_played_is_refused(client: TestClient, imported: dict, swing):
+    edits = edits_of(imported)
+    edits["measures"][1]["swing"] = swing
+    assert client.put("/api/pieces/Song", json=edits).status_code == 422
+
+
+def test_a_piece_from_schema_11_loads_as_straight(imported: dict):
+    import json
+
+    old = {**imported, "schema_version": 11, "measures": [{k: v for k, v in m.items() if k != "swing"} for m in imported["measures"]]}
+    piece = Piece.from_json(json.dumps(old))
+    assert piece.schema_version == 12 and [s.amount for s in piece.measure_swings()] == [0.5] * 6

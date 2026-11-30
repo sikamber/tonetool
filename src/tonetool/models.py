@@ -18,7 +18,7 @@ from typing import Any, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 
 class Mode(StrEnum):
@@ -112,6 +112,26 @@ class ChordMark(BaseModel):
 
 
 DEFAULT_LINE_BARS = 4  # bars per line of lyrics when the score does not say
+STRAIGHT = 0.5  # the swing of a pair of notes played as written: each takes half
+MAX_SWING = 0.85  # the first of a pair takes at most this share (0.667 is triplet swing)
+
+
+class SwingUnit(StrEnum):
+    """Which pairs of notes swing: eighths within a beat, or sixteenths within an eighth."""
+
+    EIGHTH = "eighth"
+    SIXTEENTH = "sixteenth"
+
+
+class Swing(BaseModel):
+    """A swing feel: the first of each pair of notes (see ``unit``) is held longer, the second shorter.
+
+    ``amount`` is the share of the pair that the first note takes: 0.5 plays them as written, 0.667 is
+    triplet swing (long-short as 2:1), 0.75 is 3:1.
+    """
+
+    amount: float = Field(ge=STRAIGHT, le=MAX_SWING)
+    unit: SwingUnit = SwingUnit.EIGHTH
 
 
 class Measure(BaseModel):
@@ -124,6 +144,9 @@ class Measure(BaseModel):
     # quarter-note BPM of a tempo mark on this measure, or None to keep the previous tempo (in
     # notated order); see Piece.measure_bpms. The first measure must have one.
     tempo: float | None = Field(default=None, gt=0)
+    # swing, as a mark like the tempo: the swing feel from this measure on, or None to keep that of the
+    # measure before in notated order (see ``Piece.measure_swings``; straight before the first mark)
+    swing: Swing | None = None
     beats_per_bar: int = 4
     beat_unit: int = 4  # denominator of the time signature
     # a line of lyrics begins at this bar (the score's own system breaks, or every few bars)
@@ -360,6 +383,17 @@ class Piece(BaseModel):
             voices.append(current)
         return voices
 
+    def measure_swings(self) -> list[Swing]:
+        """The swing of every measure: its own mark, else that of the measure before in notated order
+        (straight before the first mark), like ``measure_bpms``."""
+        swings: list[Swing] = []
+        current = Swing(amount=STRAIGHT)
+        for measure in self.measures:
+            if measure.swing is not None:
+                current = measure.swing
+            swings.append(current)
+        return swings
+
     def measure_bpms(self) -> list[float]:
         """The tempo of every measure in quarter-note BPM.
 
@@ -445,6 +479,8 @@ class Piece(BaseModel):
         if version == 10:
             data = cls._upgrade_v10(data)
             version = data["schema_version"]
+        if version == 11:  # 12 added an optional swing: nothing to convert
+            version = data["schema_version"] = 12
         if version != SCHEMA_VERSION:
             raise ValueError(
                 f"piece has schema version {version}, this version reads "

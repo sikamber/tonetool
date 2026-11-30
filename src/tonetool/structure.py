@@ -14,7 +14,7 @@ from pathlib import Path
 
 from lxml import etree
 
-from .models import DEFAULT_LINE_BARS, PlaybackOrder, Section
+from .models import DEFAULT_LINE_BARS, MAX_SWING, STRAIGHT, PlaybackOrder, Section, Swing, SwingUnit
 
 _DOUBLE_BAR_STYLES = {"light-light", "light-heavy", "heavy-light", "heavy-heavy"}
 _MAX_LABEL_LENGTH = 30  # longer bold text is a title or a performance note, not a section name
@@ -77,6 +77,7 @@ class MeasureMarkCollection:
         None  # set when the measure sits in a volta bracket
     )
     rehearsal: str | None = None
+    swing: Swing | None = None  # a swing mark here (see Measure.swing)
     new_system: bool = False  # the score starts a new line of music (system or page) at this bar
     label: str | None = None  # a bold text direction such as "Vers 1" (a section name, not a jump)
     double_before: bool = False  # a double (or final) barline on the left, or on the previous bar's right
@@ -151,6 +152,8 @@ class SuggestedStructure:
                     m.label = m.label or text
                 elif text and _JUMP_TEXT.search(text):
                     m.jump_text.append(text)
+            for swing in measure.iter("swing"):
+                m.swing = SuggestedStructure._swing_of(swing) or m.swing
             for sound in measure.iter("sound"):
                 if segno := sound.get("segno"):
                     m.segno.add(segno)
@@ -168,6 +171,20 @@ class SuggestedStructure:
         for before, after in zip(marks, marks[1:]):
             after.double_before = after.double_before or before.double_after
         return marks
+
+    @staticmethod
+    def _swing_of(swing: etree._Element) -> Swing | None:
+        """A MusicXML ``<swing>`` (``<straight/>``, or ``<first>2</first><second>1</second>`` with a
+        ``<swing-type>`` of ``eighth`` or ``16th``) as a ``Swing``."""
+        unit = SwingUnit.SIXTEENTH if (swing.findtext("swing-type") or "").strip() == "16th" else SwingUnit.EIGHTH
+        if swing.find("straight") is not None:
+            return Swing(amount=STRAIGHT, unit=unit)
+        try:
+            first, second = float(swing.findtext("first", "")), float(swing.findtext("second", ""))
+        except ValueError:
+            return None
+        share = first / (first + second) if first + second > 0 else STRAIGHT
+        return Swing(amount=min(MAX_SWING, max(STRAIGHT, share)), unit=unit)  # a "reverse" swing (short-long) is not played
 
     # -- sections -----------------------------------------------------------------------------
 

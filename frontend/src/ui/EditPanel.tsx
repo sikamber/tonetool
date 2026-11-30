@@ -7,6 +7,7 @@ import type { Section, VoiceKind } from "../api/types";
 import { ANY_LYRIC_LINE } from "../music/lyricLine";
 import { buttonClass } from "./FilePicker";
 import { KeyField } from "./KeyField";
+import { SwingField } from "./SwingField";
 import { MelodyField } from "./MelodyField";
 import { TempoField } from "./TempoField";
 
@@ -18,7 +19,7 @@ interface Props {
   onChange: (draft: PieceDraft) => void;
 }
 
-/** Edit a piece's title, voices, sections and bars (tempo, key, melody voice, lyric lines). Changes show in the player at once; Save stores them. */
+/** Edit a piece's title, voices, sections and bars (tempo, key, swing, melody voice, lyric lines). Changes show in the player at once; Save stores them. */
 export function EditPanel({ pieceId, draft, onChange }: Props) {
   const save = useSavePiece(pieceId);
   const errors = save.error instanceof ApiError ? save.error.messages : save.error ? [save.error.message] : [];
@@ -217,6 +218,16 @@ function SectionRow({
             onChange={(key) => onChange(draft.setMeasure(first, { key }))}
           />
         </label>
+        <label className="flex items-center gap-2" title="The swing mark of the section's first bar; the swing goes on until the next mark">
+          Swing at bar {printedFirst}
+          <SwingField
+            label={`${section.name} swing`}
+            value={draft.swings[first]!}
+            before={draft.swingBefore(first)}
+            marked={piece.measures[first]?.swing != null}
+            onChange={(swing) => onChange(draft.setMeasure(first, { swing }))}
+          />
+        </label>
         <span
           className={`rounded-full border px-2 py-0.5 ${section.source === "user" ? "border-amber-400/50 text-amber-300" : "border-zinc-700"}`}
           title={section.source === "user" ? "Set by a person" : "Suggested from the score"}
@@ -240,6 +251,7 @@ function BarList({ draft, onChange }: { draft: PieceDraft; onChange: (draft: Pie
   const tempos = draft.tempos;
   const marks = piece.measures.filter((m) => m.tempo != null).length;
   const keyMarks = piece.measures.filter((m) => m.key != null).length;
+  const swingMarks = piece.measures.filter((m) => m.swing != null).length;
   const melodyMarks = piece.measures.filter((m) => m.melody != null).length;
   const lines = piece.measures.filter((m) => m.line_start).length;
   return (
@@ -247,7 +259,7 @@ function BarList({ draft, onChange }: { draft: PieceDraft; onChange: (draft: Pie
       <summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-zinc-500">
         Bars{" "}
         <span className="normal-case text-zinc-600">
-          ({marks} tempo {marks === 1 ? "mark" : "marks"}, {keyMarks} key {keyMarks === 1 ? "mark" : "marks"}, {melodyMarks} melody{" "}
+          ({marks} tempo {marks === 1 ? "mark" : "marks"}, {keyMarks} key {keyMarks === 1 ? "mark" : "marks"}, {swingMarks} swing {swingMarks === 1 ? "mark" : "marks"}, {melodyMarks} melody{" "}
           {melodyMarks === 1 ? "mark" : "marks"}, {lines} lyric {lines === 1 ? "line" : "lines"})
         </span>
       </summary>
@@ -269,6 +281,13 @@ function BarList({ draft, onChange }: { draft: PieceDraft; onChange: (draft: Pie
               before={draft.keyBefore(i)}
               marked={measure.key != null}
               onChange={(key) => onChange(draft.setMeasure(i, { key }))}
+            />
+            <SwingField
+              label={`Swing at bar ${measure.number}`}
+              value={draft.swings[i]!}
+              before={draft.swingBefore(i)}
+              marked={measure.swing != null}
+              onChange={(swing) => onChange(draft.setMeasure(i, { swing }))}
             />
             <MelodyField
               draft={draft}

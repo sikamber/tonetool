@@ -75,6 +75,8 @@ class ScoreImporter:
             measure.number = collection.number
         for measure, starts_line in zip(measures, structure.line_starts()):
             measure.line_start = starts_line
+        for measure, collection in zip(measures, structure.measure_mark_collections):
+            measure.swing = collection.swing
         for measure, chords in zip(measures, ChordReader(score).read(len(measures))):
             measure.chords = chords
         if keep_sections is not None:

@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
-from ..models import Key, Piece, Provenance, Section, VoiceKind
+from ..models import Key, Piece, Provenance, Section, Swing, VoiceKind
 from .errors import ClientError
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -21,7 +21,7 @@ class TrackEdit(BaseModel):
 
 
 class MeasureEdit(BaseModel):
-    """The editable part of a measure: its tempo, key and melody-voice marks and whether a line of lyrics starts there. What
+    """The editable part of a measure: its tempo, key, melody-voice and swing marks and whether a line of lyrics starts there. What
     else about a bar can be edited is added here, one field at a time.
 
     ``tempo`` is quarter-note BPM where a mark sits, and ``null`` where the tempo is inherited from
@@ -33,6 +33,7 @@ class MeasureEdit(BaseModel):
     line_start: bool
     key: Key | None
     melody: str | None
+    swing: Swing | None
 
 
 class PieceEdits(BaseModel):
@@ -74,6 +75,7 @@ class PieceEditor:
             data["measures"][edit.index]["line_start"] = edit.line_start
             data["measures"][edit.index]["key"] = edit.key.model_dump(mode="json") if edit.key else None
             data["measures"][edit.index]["melody"] = edit.melody
+            data["measures"][edit.index]["swing"] = edit.swing.model_dump(mode="json") if edit.swing else None
         by_id = {t.id: t for t in edits.tracks}
         for track in data["tracks"]:
             track["label"] = by_id[track["id"]].label

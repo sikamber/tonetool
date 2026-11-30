@@ -203,6 +203,7 @@ export interface components {
             length: number;
             /** Tempo */
             tempo?: number | null;
+            swing?: components["schemas"]["Swing"] | null;
             /**
              * Beats Per Bar
              * @default 4
@@ -230,7 +231,7 @@ export interface components {
         };
         /**
          * MeasureEdit
-         * @description The editable part of a measure: its tempo, key and melody-voice marks and whether a line of lyrics starts there. What
+         * @description The editable part of a measure: its tempo, key, melody-voice and swing marks and whether a line of lyrics starts there. What
          *     else about a bar can be edited is added here, one field at a time.
          *
          *     ``tempo`` is quarter-note BPM where a mark sits, and ``null`` where the tempo is inherited from
@@ -246,6 +247,7 @@ export interface components {
             key: components["schemas"]["Key"] | null;
             /** Melody */
             melody: string | null;
+            swing: components["schemas"]["Swing"] | null;
         };
         /**
          * Mode
@@ -275,7 +277,7 @@ export interface components {
         Piece: {
             /**
              * Schema Version
-             * @default 11
+             * @default 12
              */
             schema_version: number;
             /** Title */
@@ -391,6 +393,25 @@ export interface components {
             /** Username */
             username?: string | null;
         };
+        /**
+         * Swing
+         * @description A swing feel: the first of each pair of notes (see ``unit``) is held longer, the second shorter.
+         *
+         *     ``amount`` is the share of the pair that the first note takes: 0.5 plays them as written, 0.667 is
+         *     triplet swing (long-short as 2:1), 0.75 is 3:1.
+         */
+        Swing: {
+            /** Amount */
+            amount: number;
+            /** @default eighth */
+            unit: components["schemas"]["SwingUnit"];
+        };
+        /**
+         * SwingUnit
+         * @description Which pairs of notes swing: eighths within a beat, or sixteenths within an eighth.
+         * @enum {string}
+         */
+        SwingUnit: "eighth" | "sixteenth";
         /**
          * Syllabic
          * @description Where a syllable sits in its word, as in MusicXML.

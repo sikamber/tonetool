@@ -1,6 +1,7 @@
-import type { Key, Measure, Piece, PieceEdits, Section, VoiceKind } from "../api/types";
+import type { Key, Measure, Piece, PieceEdits, Section, Swing, VoiceKind } from "../api/types";
 import { ANY_LYRIC_LINE } from "./lyricLine";
 import { barLyrics } from "./lyrics";
+import { measureSwings } from "./swing";
 import { measureBpms, measureKeys, measureMelodies } from "./timeline";
 
 export type Segment = Section["segments"][number];
@@ -127,7 +128,7 @@ export class PieceDraft {
   }
 
   /** What can be changed about one measure (see `MeasureEdit`). */
-  setMeasure(index: number, change: { tempo?: number | null; line_start?: boolean; key?: Key | null; melody?: string | null }): PieceDraft {
+  setMeasure(index: number, change: { tempo?: number | null; line_start?: boolean; key?: Key | null; melody?: string | null; swing?: Swing | null }): PieceDraft {
     return this.with({ measures: this.piece.measures.map((m, i) => (i === index ? { ...m, ...change } : m)) });
   }
 
@@ -139,6 +140,16 @@ export class PieceDraft {
   /** The key of each measure: its own mark, else that of the mark before it (null before the first). */
   get keys(): (Key | null)[] {
     return measureKeys(this.piece);
+  }
+
+  /** The swing of each measure: its own mark, else that of the mark before it (straight before the first). */
+  get swings(): Swing[] {
+    return measureSwings(this.piece);
+  }
+
+  /** The swing a bar would have without a mark of its own: that of the bar before (null for the first bar). */
+  swingBefore(index: number): Swing | null {
+    return index > 0 ? (this.swings[index - 1] ?? null) : null;
   }
 
   /** The id of the voice carrying the main lyrics in each measure, marks carried forward (null before the first). */
@@ -184,7 +195,7 @@ export class PieceDraft {
   private static editsOf(piece: Piece): PieceEdits {
     return {
       title: piece.title,
-      measures: piece.measures.map((m: Measure) => ({ index: m.index, tempo: m.tempo ?? null, line_start: m.line_start, key: m.key ?? null, melody: m.melody ?? null })),
+      measures: piece.measures.map((m: Measure) => ({ index: m.index, tempo: m.tempo ?? null, line_start: m.line_start, key: m.key ?? null, melody: m.melody ?? null, swing: m.swing ?? null })),
       tracks: piece.tracks.map((t) => ({ id: t.id, label: t.label, voice: t.voice })),
       sections: piece.sections,
     };

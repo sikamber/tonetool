@@ -27,6 +27,17 @@ left, everyone else quiet on the right, 80% tempo"), or download the result as M
   guesses it (`melody.py`): in the bars around each bar, the voice with the most *different* syllables
   has the words (a hummed line repeats one), and it keeps them unless another voice is clearly ahead, so
   a short reply from another voice does not take the melody. It is a guess, so edit it per bar.
+- **Swing** (`Measure.swing`: an `amount` and a `unit`) is a mark on a bar like the tempo and stays in force until
+  the next one; before the first mark the music is straight. `amount` is the share of a pair of notes that the
+  first takes (0.5 plays them as written, 0.667 is triplet swing, long-short as 2:1, 0.75 is 3:1), and `unit` is
+  which pairs swing: `eighth` (the two eighths of a beat) or `sixteenth` (the two sixteenths of an eighth).
+  The timeline stretches the first half of each beat (or eighth) and squeezes the second, so notes, tied
+  notes, chord symbols and lyrics move together, and the beats and barlines stay put (so the metronome does not
+  swing). A beat (or, for swung sixteenths, an eighth) in which a voice plays triplets or other tuplets is not swung, so
+  tuplets stay evenly spaced; each voice is judged by itself, and the beats around still swing. Swung eighths do not apply in compound meters (6/8, 12/8), whose eighths already go in threes, and a
+  pickup measure is placed on the beat grid of the bar it leads into. The importer reads MusicXML `<swing>`
+  (a ratio, or `<straight/>`, and the `<swing-type>` eighth or 16th); set it per bar in the editor, or from a
+  section's first bar with *Swing at bar N*.
 - **Chord symbols** (MusicXML `<harmony>`, read from the first part that has any) are stored per measure
   (`Measure.chords`: `offset` in quarter notes and a lead-sheet `symbol` such as `Bb/D` or `Ebmaj9`) and
   drawn over the piano roll, each up to where the next begins. They come from the score and are not edited.

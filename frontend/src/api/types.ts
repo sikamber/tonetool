@@ -15,4 +15,5 @@ export type VoiceKind = Track["voice"];
 export type SessionStatus = Schemas["SessionStatus"];
 export type Key = Schemas["Key"];
 export type Mode = Schemas["Mode"];
+export type Swing = Schemas["Swing"];
 export type PieceFileResult = Schemas["PieceFileResult"];

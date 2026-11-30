@@ -6,7 +6,9 @@
  * built section by section (so every span knows its section), and notes are sorted by start time.
  */
 import { lyricOnLine } from "./lyricLine";
-import type { Key, Measure, Note, Piece, Section } from "../api/types";
+import { beatLength } from "./meter";
+import { measureSwings, measureWarp } from "./swing";
+import type { Key, Note, Piece, Section } from "../api/types";
 
 /** A chord symbol over the performance: from where it is written to the next chord (or the end). */
 export interface ChordEvent {
@@ -129,13 +131,7 @@ function lastIndexAtOrBefore(items: readonly { startSec: number }[], seconds: nu
   return low - 1;
 }
 
-/** Length of one metronome beat in quarter notes (compound meters beat in dotted units). */
-export function beatLength(measure: Pick<Measure, "beat_unit" | "beats_per_bar">): number {
-  if (measure.beat_unit === 8 && measure.beats_per_bar % 3 === 0 && measure.beats_per_bar > 3) {
-    return 1.5;
-  }
-  return 4 / measure.beat_unit;
-}
+export { beatLength } from "./meter";
 
 /** The tempo of every measure in quarter-note BPM. A mark carries forward in *notated* order. */
 export function measureBpms(piece: Piece): number[] {
@@ -200,6 +196,7 @@ export class TimelineBuilder {
     let position = 0;
     const keys = measureKeys(this.piece);
     const melodies = measureMelodies(this.piece);
+    const swings = measureSwings(this.piece);
 
     for (const section of this.piece.sections) {
       const sectionStart = clock;
@@ -209,6 +206,8 @@ export class TimelineBuilder {
         const secondsPerQuarter = 60 / (bpms[index]! * this.tempoScale);
         const lengthSec = measure.length * secondsPerQuarter;
         const beat = beatLength(measure);
+        const swing = swings[index]!;
+        const chordWarp = measureWarp(measure, swing, (measure.chords ?? []).map((c) => c.offset)); // where swung things fall (see `swing.ts`)
         spans.push({
           position,
           sourceMeasure: index,
@@ -223,13 +222,16 @@ export class TimelineBuilder {
           melody: melodies[index] ?? null,
         });
         for (const chord of measure.chords ?? []) {
-          const startSec = clock + chord.offset * secondsPerQuarter;
+          const startSec = clock + chordWarp(chord.offset) * secondsPerQuarter;
           chords.push({ symbol: chord.symbol, startSec, endSec: clock + lengthSec });
         }
         for (const [trackId, voice] of Object.entries(measure.voices ?? {})) {
+          // each voice swings by itself: one may play triplets in a beat where another swings its eighths
+          const warp = measureWarp(measure, swing, (voice.notes ?? []).flatMap((n) => [n.offset, n.offset + n.duration]));
           for (const note of voice.notes ?? []) {
-            const startSec = clock + note.offset * secondsPerQuarter;
-            const durationSec = note.duration * secondsPerQuarter;
+            const startQuarters = warp(note.offset);
+            const startSec = clock + startQuarters * secondsPerQuarter;
+            const durationSec = (warp(note.offset + note.duration) - startQuarters) * secondsPerQuarter;
             if (durationSec <= 0) continue;
             const key = `${trackId}:${note.pitch}`;
             const previous = held.get(key);

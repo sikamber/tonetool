@@ -35,6 +35,7 @@ class Bar:
     words: str | None = None
     chords: list[tuple[float, str, str, str | None]] = field(default_factory=list)  # (offset, root, kind, bass)
     new_system: bool = False  # the score starts a new system (line of music) here
+    swing: str | None = None  # a swing mark here: "2:1" (first:second), "2:1/16" for sixteenths, or "straight"
     label: str | None = None  # a bold text direction, as scores write section names
     double_after: bool = False  # a double barline after this bar
     number: str | None = None  # printed number override
@@ -149,6 +150,11 @@ def _measure_xml(
         out.append(
             f'<direction><direction-type><words font-weight="bold">{escape(bar.label)}</words></direction-type></direction>'
         )
+    if bar.swing:
+        ratio, _, sixteenths = bar.swing.partition("/")
+        body = "<straight/>" if ratio == "straight" else "<first>{}</first><second>{}</second>".format(*ratio.split(":"))
+        kind = f"<swing-type>{'16th' if sixteenths else 'eighth'}</swing-type>"
+        out.append(f"<direction><direction-type><words>Swing</words></direction-type><sound><swing>{body}{kind}</swing></sound></direction>")
     if bar.sound:
         attrs = " ".join(f'{k}="{v}"' for k, v in bar.sound.items())
         out.append(f"<direction><direction-type><words/></direction-type><sound {attrs}/></direction>")

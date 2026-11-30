@@ -34,6 +34,8 @@ def _show(piece: Piece) -> None:
         print(f"  track {track.id:8} {track.label} [{track.voice.value}] {count} notes")
     tempos = [f"{m.tempo:g} from bar {m.number}" for m in piece.measures if m.tempo is not None]
     print(f"  tempo (quarter-note BPM): {', '.join(tempos)}")
+    swings = [f"{m.swing.amount:.3g} of {m.swing.unit.value} pairs from bar {m.number}" for m in piece.measures if m.swing is not None]
+    print(f"  swing (share of a pair for its first note): {', '.join(swings) or 'straight'}")
     keys = [f"{m.key.name} from bar {m.number}" for m in piece.measures if m.key is not None]
     print(f"  key: {', '.join(keys) or 'none'}")
     labels = {t.id: t.label for t in piece.tracks}
