@@ -115,3 +115,12 @@ def test_reimport_can_keep_the_sections_of_an_earlier_import(tmp_path: Path):
         ("Vers 2", "2"),
         ("Vers 3", "1"),
     ]
+
+
+def test_a_section_may_sing_any_lyric_line(import_score):
+    from tonetool.models import ANY_LYRIC_LINE, Piece
+
+    piece = import_score(sb.simple_score())
+    piece.sections[0].lyric_number = ANY_LYRIC_LINE
+    assert ANY_LYRIC_LINE == "any"
+    assert Piece.from_json(piece.to_json()).sections[0].lyric_number == "any"

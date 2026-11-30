@@ -1,4 +1,5 @@
 import type { Key, Measure, Piece, PieceEdits, Section, VoiceKind } from "../api/types";
+import { ANY_LYRIC_LINE } from "./lyricLine";
 import { barLyrics } from "./lyrics";
 import { measureBpms, measureKeys, measureMelodies } from "./timeline";
 
@@ -84,7 +85,11 @@ export class PieceDraft {
     return this.with({ tracks: this.piece.tracks.map((t) => (t.id === trackId ? { ...t, ...change } : t)) });
   }
 
-  /** Appends a section over the whole piece (a valid starting point to narrow down). */
+  /**
+   * Appends a section over the whole piece (a valid starting point to narrow down). It sings "any" lyric
+   * line (the first lyric of each note), which is right for a score with a single line of lyrics and for
+   * most others, so nothing has to be chosen; pick a line to read only that one.
+   */
   addSection(): PieceDraft {
     const count = this.piece.sections.length + 1;
     const section: Section = {
@@ -92,7 +97,7 @@ export class PieceDraft {
       name: `Section ${count}`,
       segments: [{ start: 0, end: this.piece.measures.length - 1 }],
       source: "user",
-      lyric_number: null,
+      lyric_number: ANY_LYRIC_LINE,
     };
     return this.with({ sections: [...this.piece.sections, section] });
   }

@@ -63,13 +63,6 @@ function PieceView({ piece, summary, pieces, onSelect, initialVoice }: Props & {
         {PLAYBACK_PANELS.map((panel) => (
           <Fragment key={panel.id}>{panel.render({ piece, player })}</Fragment>
         ))}
-        {piece.warnings && piece.warnings.length > 0 && (
-          <ul className="text-xs text-amber-300/80">
-            {piece.warnings.map((w) => (
-              <li key={w}>⚠ {w}</li>
-            ))}
-          </ul>
-        )}
       </main>
     </FocusVoiceProvider>
   );

@@ -21,12 +21,27 @@ function sungNotes(timeline: Timeline): SungNotes {
 }
 
 /** The words of some sung notes, to compare: lower case, letters and digits only, syllables joined. */
-function words(notes: readonly ScheduledNote[]): string {
+export function lyricText(notes: readonly ScheduledNote[]): string {
   return notes
     .map((n) => n.syllable!.text)
     .join("")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/**
+ * What the melody voice sings in every performed bar (by position) in which it is another voice than
+ * `trackId`, whether or not it is the same words (and `[]` where it sings nothing). The lyrics box
+ * compares these over a whole line, so that it shows all of the melody's line or none of it.
+ */
+export function melodyNotesByPosition(timeline: Timeline, trackId: string): Map<number, ScheduledNote[]> {
+  const sung = sungNotes(timeline);
+  const found = new Map<number, ScheduledNote[]>();
+  for (const span of timeline.spans) {
+    if (!span.melody || span.melody === trackId) continue;
+    found.set(span.position, sung.get(span.position)?.get(span.melody) ?? []);
+  }
+  return found;
 }
 
 /**
@@ -44,7 +59,7 @@ export function melodyNotesFor(timeline: Timeline, trackId: string): Map<number,
     const theirs = sung.get(span.position)?.get(span.melody) ?? [];
     if (theirs.length === 0) continue;
     const mine = sung.get(span.position)?.get(trackId) ?? [];
-    if (words(mine) === words(theirs)) continue;
+    if (lyricText(mine) === lyricText(theirs)) continue;
     found.set(span.position, theirs);
   }
   return found;

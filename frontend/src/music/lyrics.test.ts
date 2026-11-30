@@ -60,6 +60,16 @@ describe("LyricsView", () => {
     expect(texts(view(piece))).toEqual([[["Jule"]], [["x"]]]);
   });
 
+  it("reads the first lyric of each note for a section that sings any line, and only its own line otherwise", () => {
+    // a voice whose lyrics change line from note to note, one at a time (a split voice written as two lyric lines)
+    const piece = makePiece({
+      bars: [bar(q(0, [["2", "du"]]), q(1, [["1", "la"], ["2", "li"]]), q(2, [["3", "x"]]), q(3, null))],
+      sections: [[[0, 0]], [[0, 0]]],
+      lyricNumbers: ["any", "1"],
+    });
+    expect(texts(view(piece))).toEqual([[["du", "la", "x"]], [["la"]]]);
+  });
+
   it("gives each section the lyric line it sings", () => {
     const piece = makePiece({
       bars: [bar(q(0, [["1", "one"], ["2", "two"]]), q(1, [["1", "uno"], ["2", "dos"]]))],
@@ -146,6 +156,67 @@ describe("LyricsView", () => {
       const piece = withHum(hums);
       piece.measures[1]!.melody = "T1"; // from the second bar T1 is the melody voice: it rests in bar 2 and hums in bar 3
       expect(melodyTexts(viewOf(piece, "T0"))).toEqual([["", "", "du du"]]);
+    });
+
+    describe("over a whole line", () => {
+      const w = (text: string, offset: number): NoteSpec => [60, offset, 2, undefined, syl(text)];
+      /** One line of two bars (T0 has the melody): [T0's notes in bar 1, bar 2, T1's notes in bar 1, bar 2]. */
+      const line = (t0a: NoteSpec[], t0b: NoteSpec[], t1a: NoteSpec[], t1b: NoteSpec[]) =>
+        makePiece({
+          tracks: ["T0", "T1"],
+          bars: [
+            { notes: { T0: t0a, T1: t1a }, lineStart: true, melody: "T0" },
+            { notes: { T0: t0b, T1: t1b } },
+          ],
+          sections: [[[0, 1]]],
+          lyricNumbers: ["1"],
+        });
+      const viewOf = (piece: ReturnType<typeof makePiece>, id: string) => new LyricsView(new TimelineBuilder(piece).build(), id);
+      const melodyTexts = (v: LyricsView) => v.sections.map((s) => s.lines.map((l) => l.melody.map((x) => x.syllables.map((y) => y.text).join("")).join(" ")));
+
+      it("shows all of the melody's line when only some of its bars differ, not just those bars", () => {
+        const piece = line([w("Turn", 0), w("down", 2)], [w("the", 0), w("lights", 2)], [w("Turn", 0), w("down", 2)], [w("du", 0), w("du", 2)]);
+        const v = viewOf(piece, "T1");
+        expect(melodyTexts(v)).toEqual([["Turn down the lights"]]); // bar 1 is the same words, bar 2 is not
+        expect(texts(v)).toEqual([[["Turn", "down", "du", "du"]]]);
+      });
+
+      it("shows none of it when the whole line is the same words", () => {
+        const same = [w("Turn", 0), w("down", 2)];
+        const v = viewOf(line(same, [w("the", 0), w("lights", 2)], same, [w("the", 0), w("lights", 2)]), "T1");
+        expect(melodyTexts(v)).toEqual([[""]]);
+        expect(v.sections[0]!.lines[0]!.melodySilent).toBe(false);
+      });
+
+      it("marks a line in which the melody voice rests while this voice sings", () => {
+        const v = viewOf(line([], [], [w("du", 0), w("du", 2)], [w("du", 0)]), "T1");
+        const only = v.sections[0]!.lines[0]!;
+        expect(only.melody).toEqual([]);
+        expect(only.melodySilent).toBe(true);
+        expect(only.melodyTrackId).toBe("T0");
+        expect(texts(v)).toEqual([[["du", "du", "du"]]]);
+      });
+
+      it("has no words for this voice in a line where it rests while the melody voice sings", () => {
+        // line 1 (bars 1-2): T1 rests while T0 sings; line 2 (bar 3): both sing, so the voice has a section to show
+        const piece = makePiece({
+          tracks: ["T0", "T1"],
+          bars: [
+            { notes: { T0: [w("Turn", 0), w("down", 2)] }, lineStart: true, melody: "T0" },
+            { notes: { T0: [w("the", 0)] } },
+            { notes: { T0: [w("lights", 0)], T1: [w("du", 0)] }, lineStart: true },
+          ],
+          sections: [[[0, 2]]],
+          lyricNumbers: ["1"],
+        });
+        const v = viewOf(piece, "T1");
+        const [first, second] = v.sections[0]!.lines;
+        expect(first!.words).toEqual([]);
+        expect(first!.melody.map((x) => x.syllables.map((y) => y.text).join("")).join(" ")).toBe("Turn down the");
+        expect(first!.melodySilent).toBe(false);
+        expect(second!.words.length).toBe(1); // "du" against the melody's "lights"
+        expect(second!.melody.length).toBe(1);
+      });
     });
   });
 });

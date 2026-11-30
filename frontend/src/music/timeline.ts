@@ -5,6 +5,7 @@
  * notated structure into performance time. Differences from the Python version: the sequence is
  * built section by section (so every span knows its section), and notes are sorted by start time.
  */
+import { lyricOnLine } from "./lyricLine";
 import type { Key, Measure, Note, Piece, Section } from "../api/types";
 
 /** A chord symbol over the performance: from where it is written to the next chord (or the end). */
@@ -165,10 +166,9 @@ export function measureMelodies(piece: Piece): (string | null)[] {
 
 const EPSILON = 1e-6;
 
-/** The syllable of `note` on the lyric line that `section` sings (see `Section.lyric_number`). */
+/** The syllable of `note` on the lyric line that `section` sings (see `Section.lyric_number`, and "any" in `lyricLine.ts`). */
 function syllableOf(note: Note, section: Section): Syllable | null {
-  if (section.lyric_number == null) return null;
-  const lyric = note.lyrics?.find((l) => l.number === section.lyric_number);
+  const lyric = lyricOnLine(note.lyrics, section.lyric_number);
   if (!lyric) return null;
   return { text: lyric.text, continues: lyric.syllabic === "begin" || lyric.syllabic === "middle" };
 }

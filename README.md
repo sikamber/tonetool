@@ -31,7 +31,7 @@ left, everyone else quiet on the right, 80% tempo"), or download the result as M
   (`Measure.chords`: `offset` in quarter notes and a lead-sheet `symbol` such as `Bb/D` or `Ebmaj9`) and
   drawn over the piano roll, each up to where the next begins. They come from the score and are not edited.
 - **Lyrics** are stored on the notes (`Note.lyrics`: one syllable per MusicXML lyric line), and
-  `Section.lyric_number` says which lyric line a section sings. They are separate because a score's
+  `Section.lyric_number` says which lyric line a section sings, or `"any"` for the first lyric of each note whatever its line (for a voice split in two and notated as two lyric lines, where a note only ever has one of them; choose it in the editor's *Lyric line*). A section added in the editor starts on `"any"`; the importer still suggests a line for each section by counting passes over the same bars (the second pass over a bar sings line 2). They are separate because a score's
   lyric line is not a verse: the song may sing verse 1 and verse 3 on line 1 in different bars. The
   importer suggests the number by counting passes over the same bars (the second pass over a bar sings
   line 2) and strips verse labels such as `1.` from the text; edit it in the JSON, with
@@ -94,9 +94,11 @@ tallest section of the voice, up to a limit, so it does not change size between 
 syllable to jump to it. Where the melody voice (see above) sings other words than the focused voice (a
 "du", or a rest), each line also shows the melody voice's words: small and faint over the voice's own line
 in the lyrics box (tagged with the voice's name), and in a fainter row over its syllables under the piano roll.
-The **playback bar** is fixed to the bottom of the screen: play, pause and stop (icons), position, tempo and
-metronome, and two icon buttons that open popups over it: *Voices* (the mixer: volume, pan, instrument and mute
-per voice) and *Download* (below). One popup is open at a time; click outside or press Escape to close it.
+The **playback bar** is fixed to the bottom of the screen, in one row that fits any width (on a phone the
+position slider gives way): play, pause and stop (icons), the position and time, and one settings button that
+opens a popup over it with everything else: the tempo, the metronome, the mixer (total volume, the mix shortcuts
+and each voice's volume, pan, instrument and mute) and the downloads (below). Click outside or press Escape to
+close it.
 The mixer has a **total volume** slider (0-100%, for less sound overall) and keeps the loudness level
 whatever the balance: the master gain is 1 over the root of the summed squares of the voices' volumes, so
 all seven voices at full volume get 1/sqrt(7) as always, while *Predominant* or *Solo*, with the others
@@ -107,9 +109,11 @@ The mixer starts with shortcut buttons, around the voice in focus: *Solo*, *Pred
 the practice set's mixes, from the same code. A piece opens with *Predominant* around the voice you opened it with. When you put another voice in
 focus the mix goes with it (predominant stays predominant, stereo stays stereo), unless you have adjusted
 something by hand since: then it is left as it is.
-The lyrics and the piano roll each have a **gear menu** at the top right. The piano roll's has zoom
-(horizontal and vertical),
-follow, show other voices, colored notes, show lyrics, show melody lyrics and show chords; the lyrics' has
+The sections, the lyrics and the piano roll each have a **gear menu** at the top right, with an option to hide
+the panel (its title and gear stay, so it can be shown again). The sections are one row that scrolls sideways
+by default (the gear has "Show all sections"), and the lyrics box takes about a third of the window height, so
+that on a phone the lyrics and the roll share the screen. The piano roll's menu also has zoom
+(horizontal and vertical), follow, show other voices, colored notes, show lyrics, show melody lyrics and show chords; the lyrics' has
 show melody lyrics. They are remembered in the browser (`localStorage`), per panel. Turning off
 *colored notes* draws the voice's notes in one plain colour and hides the colour swatches and legend; the
 blue tonic row stays.
@@ -137,7 +141,7 @@ npm run gen:types                        # regenerate src/api/schema.d.ts after 
 ```
 
 **Importing and editing in the app.** The player only plays; importing and editing are on the
-*Manage library* page (`#/manage`, linked in the header; open a piece there to edit it). Set
+*Manage library* page (`#/manage`; the player does not link to it, so that listeners do not wander in, but the page links back to the player; open a piece there to edit it, and to see its import warnings, which only this page shows). Set
 `library = "library"` in `tonetool.toml` (see `tonetool.example.toml`) and use *Import score…* to upload
 a MusicXML file (`.musicxml`, `.xml`, `.mxl`). Each import is stored in `<library>/<id>/` with the
 original score and `piece.json`; the id is made from the title and numbered if taken. Choose a piece

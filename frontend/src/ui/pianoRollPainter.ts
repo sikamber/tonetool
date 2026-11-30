@@ -149,7 +149,8 @@ export class PianoRollPainter {
   private paintNote(ctx: CanvasRenderingContext2D, view: PaintView, note: NoteRect, focused: boolean): void {
     const x = LABEL_WIDTH + note.x - view.scrollLeft;
     const y = this.header + note.y - view.scrollTop;
-    ctx.globalAlpha = view.mutedTracks.has(note.trackId) ? 0.22 : focused ? 1 : 0.6;
+    // a muted voice is dimmed, except the one in focus: muting that one (to sing along) must not make the roll hard to read
+    ctx.globalAlpha = focused ? 1 : view.mutedTracks.has(note.trackId) ? 0.22 : 0.6;
     const colored = this.options.coloredNotes;
     ctx.fillStyle = !focused ? COLORS.otherVoice : colored ? note.color.css : COLORS.plainNote;
     ctx.fillRect(x, y, note.width, note.height);

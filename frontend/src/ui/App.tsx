@@ -13,14 +13,17 @@ function Shell({ children, session }: { children: ReactNode; session?: SessionSt
   const link = (page: "player" | "manage") =>
     `rounded-md px-3 py-1.5 text-sm ${route.page === page ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"}`;
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
+    <div className="mx-auto max-w-4xl px-4 py-4 sm:py-8">
+      {/* only the manage page has a header: the player has none, so it takes no room on a phone */}
+      {route.page === "manage" && (
       <header className="mb-6 flex items-center justify-end gap-4">
-        {session && (
+        {/* the manage page is not offered on the player (it is for the person who looks after the library, at #/manage); there is a way back from it */}
+        {session && route.page === "manage" && (
           <nav className="flex gap-1" aria-label="Pages">
-            <a href={hrefForRoute({ page: "player", pieceId: null })} className={link("player")} aria-current={route.page === "player" ? "page" : undefined}>
+            <a href={hrefForRoute({ page: "player", pieceId: null })} className={link("player")}>
               Player
             </a>
-            <a href={hrefForRoute({ page: "manage", pieceId: null })} className={link("manage")} aria-current={route.page === "manage" ? "page" : undefined}>
+            <a href={hrefForRoute({ page: "manage", pieceId: null })} className={link("manage")} aria-current="page">
               Manage library
             </a>
           </nav>
@@ -39,6 +42,7 @@ function Shell({ children, session }: { children: ReactNode; session?: SessionSt
           </div>
         )}
       </header>
+      )}
       {children}
     </div>
   );

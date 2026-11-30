@@ -6,10 +6,11 @@ import { useFocusVoice } from "./focusVoice";
 import type { PanelProps } from "./panels";
 import { DEFAULT_ROLL_OPTIONS, footerHeight, headerHeight, LABEL_WIDTH, PianoRollPainter, type RollOptions } from "./pianoRollPainter";
 import { useSettings } from "./settings";
-import { CheckSetting, SettingsMenu } from "./SettingsMenu";
+import { PanelHeader } from "./PanelHeader";
+import { CheckSetting } from "./SettingsMenu";
 
 /** `zoom` is pixels per second, `rowHeight` pixels per semitone (the vertical zoom). */
-const DEFAULT_SETTINGS = { zoom: 60, rowHeight: 10, follow: true, ...DEFAULT_ROLL_OPTIONS };
+const DEFAULT_SETTINGS = { show: true, zoom: 60, rowHeight: 10, follow: true, ...DEFAULT_ROLL_OPTIONS };
 
 /**
  * The roll takes the height that is left in the window below where it starts (the sections and the lyrics
@@ -18,7 +19,7 @@ const DEFAULT_SETTINGS = { zoom: 60, rowHeight: 10, follow: true, ...DEFAULT_ROL
  * small window the roll is still usable and the page scrolls.
  */
 const SPACE_BELOW = 145;
-const MIN_HEIGHT = 300;
+const MIN_HEIGHT = 240;
 /** Keep the playhead in the left part of the view: scroll when it passes this fraction. */
 const FOLLOW_EDGE = 0.85;
 
@@ -63,7 +64,7 @@ export function PianoRoll({ piece, player }: PanelProps) {
   const timeline = player.getTimeline();
   const { seconds } = usePlaybackPosition(player);
   const [settings, change] = useSettings("tonetool.pianoRoll", DEFAULT_SETTINGS);
-  const { zoom: pixelsPerSecond, rowHeight, follow } = settings;
+  const { show, zoom: pixelsPerSecond, rowHeight, follow } = settings;
   const { showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords } = settings;
   const options = useMemo<RollOptions>(
     () => ({ showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords }),
@@ -93,7 +94,7 @@ export function PianoRoll({ piece, player }: PanelProps) {
     const middle = layout.yOfPitch(pitches.median) + layout.rowHeight / 2;
     el.scrollTop = Math.max(0, middle - rowsHeight / 2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus, rowHeight]);
+  }, [focus, rowHeight, show]);
 
   const paint = useCallback(() => {
     const el = scroller.current;
@@ -121,7 +122,7 @@ export function PianoRoll({ piece, player }: PanelProps) {
       mutedTracks: muted,
       options,
     });
-  }, [painter, player, muted, focus, options]);
+  }, [painter, player, muted, focus, options, show]); // `show`: made again when the roll is shown again, to be painted on its new canvas
 
   /** Scroll sideways so the playhead is in view (when following). */
   const followPlayhead = useCallback(() => {
@@ -171,9 +172,8 @@ export function PianoRoll({ piece, player }: PanelProps) {
 
   return (
     <section>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 className="text-sm font-medium uppercase tracking-wide text-zinc-400">Piano roll</h3>
-        <SettingsMenu label="Piano roll settings">
+      <PanelHeader title="Piano roll" settingsLabel="Piano roll settings" open={show}>
+          <CheckSetting label="Show piano roll" checked={show} onChange={(checked) => change({ show: checked })} />
           <label className="flex items-center justify-between gap-3">
             Zoom
             <input
@@ -206,9 +206,10 @@ export function PianoRoll({ piece, player }: PanelProps) {
           <CheckSetting label="Show lyrics" checked={showLyrics} onChange={(checked) => change({ showLyrics: checked })} />
           <CheckSetting label="Show melody lyrics" checked={showMelodyLyrics} onChange={(checked) => change({ showMelodyLyrics: checked })} />
           <CheckSetting label="Show chords" checked={showChords} onChange={(checked) => change({ showChords: checked })} />
-        </SettingsMenu>
-      </div>
+      </PanelHeader>
 
+      {show && (
+        <>
       <div
         ref={scroller}
         onScroll={paint}
@@ -246,6 +247,8 @@ export function PianoRoll({ piece, player }: PanelProps) {
           <span className="text-zinc-500">No key is set. Set one on a bar in Edit to colour the notes by scale degree.</span>
         )}
       </div>
+        </>
+      )}
     </section>
   );
 }

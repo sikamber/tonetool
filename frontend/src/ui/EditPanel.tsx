@@ -4,6 +4,7 @@ import { useSavePiece } from "../api/hooks";
 import { formatRanges, parseRanges, PieceDraft, sameSegments, VOICE_KINDS } from "../music/pieceDraft";
 import { describeSection } from "../music/sections";
 import type { Section, VoiceKind } from "../api/types";
+import { ANY_LYRIC_LINE } from "../music/lyricLine";
 import { buttonClass } from "./FilePicker";
 import { KeyField } from "./KeyField";
 import { MelodyField } from "./MelodyField";
@@ -189,7 +190,10 @@ function SectionRow({
                 line {line}
               </option>
             ))}
-            {lyric && !lines.includes(lyric) && <option value={lyric}>line {lyric} (not in these bars)</option>}
+            <option value={ANY_LYRIC_LINE} title="For voices whose lyrics are on different lines from note to note">
+              any (the first lyric of each note)
+            </option>
+            {lyric && lyric !== ANY_LYRIC_LINE && !lines.includes(lyric) && <option value={lyric}>line {lyric} (not in these bars)</option>}
           </select>
         </label>
         <label className="flex items-center gap-2" title="The tempo mark of the section's first bar; the tempo goes on until the next mark">

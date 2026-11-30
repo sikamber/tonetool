@@ -1,5 +1,5 @@
 import type { Measure } from "../api/types";
-import { melodyNotesFor } from "./melodyLyrics";
+import { lyricText, melodyNotesByPosition } from "./melodyLyrics";
 import type { ScheduledNote, SectionSpan, Timeline } from "./timeline";
 
 /**
@@ -36,8 +36,14 @@ export interface LyricLine {
   section: SectionSpan;
   /** What this voice sings in the line; empty if it rests through the bars the line covers. */
   words: LyricWord[];
-  /** What the melody voice sings in the same bars, where it is not the same words; empty if there is nothing to show. */
+  /**
+   * What the melody voice sings in the same bars: all of it where it is not the same words as this voice's
+   * (over the whole line), and nothing where it is the same. Empty also where the melody voice rests: see
+   * `melodySilent`.
+   */
   melody: LyricWord[];
+  /** The melody voice is another voice and rests through the line, while this voice sings (show an ellipsis). */
+  melodySilent: boolean;
   /** The voice the `melody` words are sung by. */
   melodyTrackId: string | null;
   /** Which stretch of bars between line starts this line is (counted over the whole performance). */
@@ -58,8 +64,10 @@ export interface SectionLyrics {
  * the first syllable in each bar marked as starting one. A word is never split across lines.
  *
  * Where the melody voice (`Measure.melody`) sings other words than this voice (which may be humming
- * "du"), a line also carries those words as `melody`, to be shown with it, and a line in which this
- * voice rests but the melody voice sings is one with `words` empty.
+ * "du"), a line also carries those words as `melody`, to be shown with it: compared over the whole line,
+ * so all of them or none. A line in which this voice rests but the melody voice sings has `words` empty,
+ * and one in which the melody voice rests but this voice sings has `melodySilent` (the box shows an
+ * ellipsis for the one that rests).
  */
 export class LyricsView {
   readonly sections: readonly SectionLyrics[];
@@ -72,7 +80,7 @@ export class LyricsView {
   ) {
     const sections: SectionLyrics[] = [];
     const all: LyricSyllable[] = [];
-    const melody = melodyNotesFor(timeline, trackId);
+    const melody = melodyNotesByPosition(timeline, trackId);
     let group = -1;
     for (const span of timeline.spans) {
       if (span.lineStart || timeline.spans[span.position - 1]?.sectionId !== span.sectionId) group += 1; // a section starts a line too
@@ -82,16 +90,22 @@ export class LyricsView {
       const notes = timeline.notes.filter((n) => n.trackId === trackId && n.sectionId === section.id && n.syllable);
       if (notes.length === 0) continue;
       const lines = new Map(this.layOut(notes, section).map((line) => [line.group, line]));
-      const theirs = new Map<number, ScheduledNote[]>(); // the melody voice's notes by line
-      for (const [position, found] of melody) {
-        if (timeline.spans[position]!.sectionId !== section.id) continue;
-        const key = this.groups.get(position)!;
-        theirs.set(key, [...(theirs.get(key) ?? []), ...found]);
+      const positionsByLine = new Map<number, number[]>();
+      for (const span of timeline.spans) {
+        if (span.sectionId !== section.id) continue;
+        const key = this.groups.get(span.position)!;
+        positionsByLine.set(key, [...(positionsByLine.get(key) ?? []), span.position]);
       }
-      for (const [key, found] of theirs) {
-        const line = lines.get(key) ?? { section, words: [], melody: [], melodyTrackId: null, group: key };
-        line.melody = this.joinWords(found);
-        line.melodyTrackId = found[0]!.trackId;
+      for (const [key, positions] of positionsByLine) {
+        const withMelody = positions.filter((p) => melody.has(p)); // the bars where another voice has the melody
+        if (withMelody.length === 0) continue;
+        const theirs = withMelody.flatMap((p) => melody.get(p)!);
+        const mine = notes.filter((n) => withMelody.includes(n.position));
+        if (lyricText(mine) === lyricText(theirs)) continue; // the same words, or none from either: nothing to add
+        const line = lines.get(key) ?? { section, words: [], melody: [], melodySilent: false, melodyTrackId: null, group: key };
+        line.melody = this.joinWords(theirs);
+        line.melodySilent = theirs.length === 0;
+        line.melodyTrackId = timeline.spans[withMelody[0]!]!.melody;
         lines.set(key, line);
       }
       sections.push({ section, lines: [...lines.values()].sort((a, b) => a.group - b.group) });
@@ -147,7 +161,7 @@ export class LyricsView {
         word.syllables.push(syllable); // the word goes on
       } else {
         if (line === null || (previous && this.startsNewLine(previous, note))) {
-          line = { section, words: [], melody: [], melodyTrackId: null, group: this.groups.get(note.position)! };
+          line = { section, words: [], melody: [], melodySilent: false, melodyTrackId: null, group: this.groups.get(note.position)! };
           lines.push(line);
         }
         word = { syllables: [syllable] };

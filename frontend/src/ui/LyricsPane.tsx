@@ -4,9 +4,10 @@ import { LyricsView, type LyricLine, type LyricSyllable, type LyricWord } from "
 import { useFocusVoice } from "./focusVoice";
 import type { PanelProps } from "./panels";
 import { useSettings } from "./settings";
-import { CheckSetting, SettingsMenu } from "./SettingsMenu";
+import { PanelHeader } from "./PanelHeader";
+import { CheckSetting } from "./SettingsMenu";
 
-const DEFAULT_SETTINGS: { showMelodyLyrics: boolean } = { showMelodyLyrics: true };
+const DEFAULT_SETTINGS: { show: boolean; showMelodyLyrics: boolean } = { show: true, showMelodyLyrics: true };
 
 /**
  * The lyrics of the voice in focus (or of the first voice that has any, if it has none). Where the
@@ -49,22 +50,21 @@ export function LyricsPane({ piece, player }: PanelProps) {
 
   return (
     <section>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <h3 className="text-sm font-medium uppercase tracking-wide text-zinc-400">Lyrics</h3>
-        <SettingsMenu label="Lyrics settings">
-          <CheckSetting
-            label="Show melody lyrics"
-            checked={settings.showMelodyLyrics}
-            onChange={(checked) => change({ showMelodyLyrics: checked })}
-          />
-        </SettingsMenu>
-      </div>
+      <PanelHeader title="Lyrics" settingsLabel="Lyrics settings" open={settings.show}>
+        <CheckSetting label="Show lyrics box" checked={settings.show} onChange={(checked) => change({ show: checked })} />
+        <CheckSetting
+          label="Show melody lyrics"
+          checked={settings.showMelodyLyrics}
+          onChange={(checked) => change({ showMelodyLyrics: checked })}
+        />
+      </PanelHeader>
       {/*
         Every section of the voice is laid in the same place and only the current one is seen, so the box is as
         tall as the tallest section (up to its limit) however the lines wrap, and does not change size when the
         music moves on to another section and push what is under it around.
       */}
-      <div ref={box} className="relative max-h-72 overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900 p-4">
+      {settings.show && (
+      <div ref={box} className="relative max-h-[min(18rem,30vh)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900 p-4">
         <div className="grid">
           {view.sections.map((entry, i) => {
             const current = i === index;
@@ -78,10 +78,17 @@ export function LyricsPane({ piece, player }: PanelProps) {
                 <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">{entry.section.name}</div>
                 {visibleLines(entry.lines).map((line, k) => (
                   <div key={k}>
-                    {settings.showMelodyLyrics && line.melody.length > 0 && (
+                    {settings.showMelodyLyrics && (line.melody.length > 0 || line.melodySilent) && (
                       <MelodyLine words={line.melody} voice={labels.get(line.melodyTrackId ?? "")} onSeek={(t) => player.seek(t)} />
                     )}
-                    {line.words.length > 0 && <Line words={line.words} current={current ? sung : null} onSeek={(t) => player.seek(t)} />}
+                    {line.words.length > 0 ? (
+                      <Line words={line.words} current={current ? sung : null} onSeek={(t) => player.seek(t)} />
+                    ) : (
+                      // this voice rests through the line while the melody sings: an ellipsis, so the two rows still line up
+                      <p className="text-lg leading-relaxed text-zinc-600 sm:text-xl" aria-label="rests">
+                        …
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -89,6 +96,7 @@ export function LyricsPane({ piece, player }: PanelProps) {
           })}
         </div>
       </div>
+      )}
     </section>
   );
 }
@@ -101,6 +109,7 @@ function MelodyLine({ words, voice, onSeek }: { words: LyricWord[]; voice: strin
   return (
     <p className="text-sm leading-snug text-zinc-500" title={voice ? `The words, as sung by ${voice}` : "The words"}>
       {voice && <span className="mr-2 text-[10px] uppercase tracking-wide text-zinc-600">{voice}</span>}
+      {words.length === 0 && <span aria-label="rests">…</span>}
       {words.map((word, w) => (
         <button
           key={w}
@@ -126,7 +135,7 @@ function Line({
   onSeek: (seconds: number) => void;
 }) {
   return (
-    <p className="text-xl leading-relaxed">
+    <p className="text-lg leading-relaxed text-balance sm:text-xl">
       {words.map((word, w) => (
         <span key={w} className="mr-[0.4em] inline-block whitespace-nowrap">
           {word.syllables.map((syllable) => {

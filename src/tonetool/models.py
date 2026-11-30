@@ -260,6 +260,9 @@ class PlaybackOrder(BaseModel):
         return " | ".join(segment.describe(measures) for segment in self.segments)
 
 
+ANY_LYRIC_LINE = "any"  # as ``Section.lyric_number``: the first lyric of each note, whichever line it is on
+
+
 class Section(BaseModel):
     """A named stretch of the performance: one or more notated ranges, played in order.
 
@@ -273,7 +276,9 @@ class Section(BaseModel):
     name: str
     segments: list[PlaybackSegment] = Field(min_length=1)
     source: Provenance = Provenance.AUTO
-    # which lyric line (``Lyric.number``) is sung in this section; None if it has no lyrics
+    # which lyric line (``Lyric.number``) is sung in this section; None if it has no lyrics; ANY_LYRIC_LINE
+    # ("any") for the first lyric of each note, whatever its line (for voices whose lyrics change line
+    # from note to note, one at a time)
     lyric_number: str | None = None
 
     def measure_sequence(self) -> list[int]:

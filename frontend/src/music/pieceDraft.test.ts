@@ -143,7 +143,7 @@ describe("PieceDraft", () => {
   it("adds a section over the whole piece with a free id", () => {
     const added = PieceDraft.from(piece()).addSection();
     const section = added.piece.sections.at(-1)!;
-    expect(section).toMatchObject({ id: "s3", segments: [{ start: 0, end: 5 }], lyric_number: null });
+    expect(section).toMatchObject({ id: "s3", segments: [{ start: 0, end: 5 }], lyric_number: "any" }); // reads the first lyric of each note
     expect(new Set(added.piece.sections.map((s) => s.id)).size).toBe(3);
     // an id that is already taken is skipped
     const crowded = PieceDraft.from(piece()).renameSection("s2", "B");
