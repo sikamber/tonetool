@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Piece } from "../api/types";
+import { PitchTrace } from "../pitch/pitchTrace";
+import { PitchListener } from "./pitchListener";
 import { Player, type PlayerState } from "./player";
 
 /**
@@ -56,4 +58,56 @@ export function usePlaybackPosition(player: Player): PlaybackPosition {
   }, [player, status, tempoScale]);
 
   return position;
+}
+
+/** What a person should be told when the microphone could not be started. */
+export function describeMicrophoneError(error: unknown): string {
+  if (error instanceof DOMException) {
+    if (error.name === "NotAllowedError") return "Microphone access was blocked. Allow it in the browser's site settings and try again.";
+    if (error.name === "NotFoundError") return "No microphone was found. Check that it is plugged in and try again.";
+    if (error.name === "NotReadableError") return "The microphone could not be opened. Another app may be using it.";
+  }
+  return `Could not start the microphone: ${error instanceof Error ? error.message : String(error)}`;
+}
+
+/**
+ * What the person sings while the piece plays, as a trace over the piece's time. The microphone is opened
+ * (and the browser asks for it) only once `enabled` is true, and closed when it is false again. Nothing is
+ * recorded while the piece is not playing. `onError` is told if the microphone could not be started.
+ *
+ * `latencySec` is how late the person hears the music (a Bluetooth headset adds a lot): they sing in time
+ * with what they hear, so what they sing is placed that much earlier in the piece. It can change while
+ * listening, and applies to what is sung from then on.
+ */
+export function usePitchTrace(player: Player, enabled: boolean, latencySec: number, onError: (message: string) => void): PitchTrace {
+  const trace = useMemo(() => new PitchTrace(), [player]); // eslint-disable-line react-hooks/exhaustive-deps
+  const report = useRef(onError);
+  report.current = onError;
+  const latency = useRef(latencySec);
+  latency.current = latencySec;
+
+  useEffect(() => {
+    trace.clear();
+    if (!enabled) return;
+    let cancelled = false;
+    let listener: PitchListener | null = null;
+    PitchListener.start((midi, age) => {
+      if (midi === null || player.getState().status !== "playing") return;
+      trace.add(player.position - age - latency.current, midi);
+    }).then(
+      (started) => {
+        if (cancelled) void started.stop();
+        else listener = started;
+      },
+      (error) => {
+        if (!cancelled) report.current(describeMicrophoneError(error));
+      },
+    );
+    return () => {
+      cancelled = true;
+      void listener?.stop();
+    };
+  }, [player, trace, enabled]);
+
+  return trace;
 }

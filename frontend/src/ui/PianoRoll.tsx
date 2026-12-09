@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { usePlaybackPosition, usePlayerState } from "../audio/hooks";
+import { usePitchTrace, usePlaybackPosition, usePlayerState } from "../audio/hooks";
 import { keyLabel } from "../music/key";
 import { PianoRollLayout } from "../music/pianoRoll";
 import { useFocusVoice } from "./focusVoice";
@@ -10,7 +10,7 @@ import { PanelHeader } from "./PanelHeader";
 import { CheckSetting } from "./SettingsMenu";
 
 /** `zoom` is pixels per second, `rowHeight` pixels per semitone (the vertical zoom). */
-const DEFAULT_SETTINGS = { show: true, zoom: 60, rowHeight: 10, follow: true, ...DEFAULT_ROLL_OPTIONS };
+const DEFAULT_SETTINGS = { show: true, zoom: 60, rowHeight: 10, follow: true, latencyMs: 0, ...DEFAULT_ROLL_OPTIONS };
 
 /**
  * The roll takes the height that is left in the window below where it starts (the sections and the lyrics
@@ -72,6 +72,14 @@ export function PianoRoll({ piece, player }: PanelProps) {
   );
   const header = headerHeight(options);
 
+  // Not remembered between visits: the browser asks for the microphone only when it is turned on here.
+  const [microphone, setMicrophone] = useState(false);
+  const [microphoneError, setMicrophoneError] = useState<string | null>(null);
+  const pitchTrace = usePitchTrace(player, microphone, settings.latencyMs / 1000, (message) => {
+    setMicrophone(false);
+    setMicrophoneError(message);
+  });
+
   const layout = useMemo(
     () => new PianoRollLayout(timeline, { pixelsPerSecond, rowHeight }),
     [timeline, pixelsPerSecond, rowHeight],
@@ -96,6 +104,17 @@ export function PianoRoll({ piece, player }: PanelProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, rowHeight, show]);
 
+  /**
+   * Where the playhead is drawn: while playing, the delay behind the position, so that it is where the music is
+   * in what the person hears (a Bluetooth headset plays it late). The sung line is placed by the same delay, so
+   * it starts at the playhead. At rest it is the position itself, so that a click lands where it is drawn.
+   */
+  const latency = settings.latencyMs / 1000;
+  const shownPosition = useCallback(
+    () => (player.getState().status === "playing" ? Math.max(0, player.position - latency) : player.position),
+    [player, latency],
+  );
+
   const paint = useCallback(() => {
     const el = scroller.current;
     const target = canvas.current;
@@ -117,21 +136,22 @@ export function PianoRoll({ piece, player }: PanelProps) {
       height,
       scrollLeft: el.scrollLeft,
       scrollTop: el.scrollTop,
-      playheadSec: player.position,
+      playheadSec: shownPosition(),
       focusTrack: focus,
       mutedTracks: muted,
       options,
+      pitchTrace: microphone ? pitchTrace : null,
     });
-  }, [painter, player, muted, focus, options, show]); // `show`: made again when the roll is shown again, to be painted on its new canvas
+  }, [painter, shownPosition, player, muted, focus, options, show, pitchTrace, microphone]); // `show`: made again when the roll is shown again, to be painted on its new canvas
 
   /** Scroll sideways so the playhead is in view (when following). */
   const followPlayhead = useCallback(() => {
     const el = scroller.current;
     if (!el || !follow) return;
-    const x = layout.timeToX(player.position);
+    const x = layout.timeToX(shownPosition());
     const view = el.clientWidth - LABEL_WIDTH;
     if (x < el.scrollLeft || x > el.scrollLeft + view * FOLLOW_EDGE) el.scrollLeft = Math.max(0, x - view * 0.15);
-  }, [layout, player, follow]);
+  }, [layout, shownPosition, follow]);
 
   // Repaint when anything that is drawn changes (also on seek, stop, mute: the player's state changes).
   useEffect(() => {
@@ -206,7 +226,34 @@ export function PianoRoll({ piece, player }: PanelProps) {
           <CheckSetting label="Show lyrics" checked={showLyrics} onChange={(checked) => change({ showLyrics: checked })} />
           <CheckSetting label="Show melody lyrics" checked={showMelodyLyrics} onChange={(checked) => change({ showMelodyLyrics: checked })} />
           <CheckSetting label="Show chords" checked={showChords} onChange={(checked) => change({ showChords: checked })} />
+          <CheckSetting
+            label="Show my voice (microphone)"
+            checked={microphone}
+            onChange={(checked) => {
+              setMicrophoneError(null);
+              setMicrophone(checked);
+            }}
+          />
+          <label className="flex items-center justify-between gap-3">
+            Delay {settings.latencyMs} ms
+            <input
+              type="range"
+              aria-label="Voice delay: how late you hear the music"
+              min={0}
+              max={500}
+              step={10}
+              value={settings.latencyMs}
+              onChange={(e) => change({ latencyMs: Number(e.target.value) })}
+              className="w-24"
+            />
+          </label>
+          <p className="text-xs text-zinc-500">Draws the pitch you sing as a line while the music plays. Use headphones, so the mic does not hear the music. Set the delay to how late you hear the music (Bluetooth: often 150–300 ms): the playhead and your line then match what you hear.</p>
       </PanelHeader>
+      {microphoneError && (
+        <p role="alert" className="mb-2 text-xs text-red-400">
+          {microphoneError}
+        </p>
+      )}
 
       {show && (
         <>

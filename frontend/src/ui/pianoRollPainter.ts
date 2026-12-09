@@ -1,3 +1,4 @@
+import type { PitchTrace } from "../pitch/pitchTrace";
 import type { LyricMark, NoteRect, PianoRollLayout } from "../music/pianoRoll";
 
 /** Width of the pitch-label column, in pixels. */
@@ -52,6 +53,8 @@ export interface PaintView {
   /** Voices drawn dimmed. */
   mutedTracks: ReadonlySet<string>;
   options: RollOptions;
+  /** What the person has sung, drawn as a line over the notes; null to draw none. */
+  pitchTrace: PitchTrace | null;
 }
 
 const COLORS = {
@@ -74,6 +77,7 @@ const COLORS = {
   outline: "rgba(255, 255, 255, 0.75)",
   otherVoice: "rgb(113, 113, 122)",
   playhead: "#fbbf24",
+  voice: "#22d3ee",
 };
 
 /**
@@ -100,6 +104,7 @@ export class PianoRollPainter {
     this.paintRows(ctx, view);
     this.paintSectionLines(ctx, view);
     this.paintNotes(ctx, view);
+    this.paintPitchTrace(ctx, view);
     this.paintPlayhead(ctx, view);
     ctx.restore();
 
@@ -158,6 +163,28 @@ export class PianoRollPainter {
       ctx.strokeStyle = COLORS.outline;
       ctx.lineWidth = 1;
       ctx.strokeRect(x + 0.5, y + 0.5, note.width - 1, note.height - 1);
+    }
+  }
+
+  /** The sung pitch as a line, one stroke for each stretch of continuous singing, centred on the row of the nearest pitch it passes. */
+  private paintPitchTrace(ctx: CanvasRenderingContext2D, { width, scrollLeft, scrollTop, pitchTrace }: PaintView): void {
+    if (!pitchTrace) return;
+    const first = this.layout.xToTime(scrollLeft);
+    const last = this.layout.xToTime(scrollLeft + width - LABEL_WIDTH);
+    ctx.strokeStyle = COLORS.voice;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (const line of pitchTrace.lines) {
+      if (line.at(-1)!.sec < first || line[0]!.sec > last) continue;
+      ctx.beginPath();
+      line.forEach((point, i) => {
+        const x = LABEL_WIDTH + this.layout.timeToX(point.sec) - scrollLeft;
+        const y = this.header + this.layout.yOfPitch(point.midi) + this.rowHeight / 2 - scrollTop;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
     }
   }
 
