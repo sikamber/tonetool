@@ -79,7 +79,7 @@ describe("KeyColors", () => {
     const names = (key: Key | null) => new KeyColors(key).legend().map((c) => c.syllable);
     expect(names({ tonic: "C", mode: "major" })).toEqual(["do", "re", "mi", "fa", "sol", "la", "ti"]);
     expect(names({ tonic: "Eb", mode: "major" })).toEqual(["do", "re", "mi", "fa", "sol", "la", "ti"]); // same in every key
-    expect(names({ tonic: "A", mode: "minor" })).toEqual(["do", "re", "me", "fa", "sol", "le", "te", "ti"]); // natural minor + leading tone
+    expect(names({ tonic: "A", mode: "minor" })).toEqual(["do", "re", "me", "fa", "sol", "le", "te"]); // natural minor, no ti
     expect(names(null)).toEqual([]);
     const legend = C_MAJOR.legend();
     expect(legend.map((c) => c.css)).toEqual([60, 62, 64, 65, 67, 69, 71].map((p) => C_MAJOR.colorOf(p).css));

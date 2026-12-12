@@ -46,8 +46,8 @@ const LIGHTNESS: Record<Alteration, number> = { lowered: 38, natural: 56, raised
 const SATURATION: Record<Alteration, number> = { lowered: 70, natural: 75, raised: 80 };
 
 const MAJOR_SCALE = new Set([0, 2, 4, 5, 7, 9, 11]);
-// natural minor plus the leading tone
-const MINOR_SCALE = new Set([0, 2, 3, 5, 7, 8, 10, 11]);
+// natural minor: ti (the leading tone) is not part of it
+const MINOR_SCALE = new Set([0, 2, 3, 5, 7, 8, 10]);
 
 const NEUTRAL: NoteColor = { syllable: "", hue: 215, saturation: 15, lightness: 56, inKey: true, css: "hsl(215 15% 56%)" };
 
