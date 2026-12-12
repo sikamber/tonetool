@@ -39,8 +39,17 @@ describe("PracticeSet", () => {
     expect(files["Test_tutti"]!.recording).toBeNull();
     expect(files["Test_A_solo"]!.recording).toBeNull();
     expect(files["Test_A_prominent"]!.recording).toEqual({ volume: 0.3, pan: 0 });
-    expect(files["Test_A_stereo"]!.recording).toEqual({ volume: 1, pan: 1 }); // with the other voices, on the right
-    expect(files["Test_A_missing"]!.recording).toEqual({ volume: 1, pan: 0 });
+    expect(files["Test_A_stereo"]!.recording!.pan).toBe(1); // with the other voices, on the right
+    expect(files["Test_A_missing"]!.recording!.pan).toBe(0);
+  });
+
+  it("holds the recording to the average volume of the voices in each file, as the mixer does", () => {
+    const piece = choir(["S", "A", "T"]);
+    const files = byName(new PracticeSet(piece, voicesFor(piece), 0.3));
+    const share = 1 / Math.sqrt(2); // each of the two others
+    expect(files["Test_A_prominent"]!.recording!.volume).toBeCloseTo(0.3); // the average, 0.47, is higher: not held
+    expect(files["Test_A_stereo"]!.recording!.volume).toBeCloseTo((1 + 2 * share) / 3);
+    expect(files["Test_A_missing"]!.recording!.volume).toBeCloseTo(2 / 3); // the missing voice counts as 0
   });
 
   it("missing leaves out only the voice", () => {

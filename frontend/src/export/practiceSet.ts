@@ -1,5 +1,5 @@
 import type { Piece } from "../api/types";
-import { Mixes, type RecordingMix } from "../audio/mixes";
+import { limitedRecordingVolume, Mixes, type MixKind, type RecordingMix } from "../audio/mixes";
 import type { VoiceSettings } from "../audio/voiceChannel";
 
 export type PracticeKind = "tutti" | "solo" | "prominent" | "stereo" | "missing";
@@ -14,7 +14,11 @@ export interface PracticeFile {
   trackId: string | null; // the featured voice; null for the tutti file
   name: string; // file name without extension
   voices: VoiceSettings[]; // the complete mix for this file
-  recording: RecordingMix | null; // the piece's recording in this file, if it has one and the file takes it (see `Mixes.recording`)
+  /**
+   * The piece's recording in this file, if it has one and the file takes it (see `Mixes.recording`), as loud as
+   * the mix says but no louder than the voices of the file are on average (see `recordingCap`), as in the mixer.
+   */
+  recording: RecordingMix | null;
 }
 
 /**
@@ -54,7 +58,7 @@ export class PracticeSet {
         trackId: null,
         name: `${this.prefix}_tutti`,
         voices: this.withInstruments(this.mixes.settings("even", "")),
-        recording: this.mixes.recording("even"),
+        recording: null, // the tutti does not take it
       },
     ];
     if (this.piece.tracks.length < 2) return files;
@@ -63,16 +67,23 @@ export class PracticeSet {
     const kinds = ["solo", "prominent", "stereo", "missing"] as const;
     for (const track of this.piece.tracks) {
       for (const kind of kinds) {
+        const voices = this.withInstruments(this.mixes.settings(kind, track.id));
         files.push({
           kind,
           trackId: track.id,
           name: `${this.prefix}_${slugs.get(track.id)}_${kind}`,
-          voices: this.withInstruments(this.mixes.settings(kind, track.id)),
-          recording: this.mixes.recording(kind),
+          voices,
+          recording: this.recordingIn(kind, voices),
         });
       }
     }
     return files;
+  }
+
+  /** The recording's share of a `kind` of file with these `voices`: what `Mixes.recording` says, held to the voices' average. */
+  private recordingIn(kind: MixKind, voices: readonly VoiceSettings[]): RecordingMix | null {
+    const mix = this.mixes.recording(kind);
+    return mix && { ...mix, volume: limitedRecordingVolume(mix.volume, voices) };
   }
 
   /** A mix with the instruments of `base` added: what the files are rendered with. */

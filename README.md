@@ -243,7 +243,9 @@ ignores them and always uses the defaults. It contains:
 
 A piece's recording is in the prominent, stereo and missing files, standing for the other voices: as
 quiet as they are together in the prominent file (0.3), on their side (right) in the stereo file, at full
-volume in the missing file, each times the recording's level. It is not in the tutti or the solo files.
+volume in the missing file, each times the recording's level. As in the mixer it is never louder than
+the average volume of the voices in the file (the missing voice counting as 0), so in the stereo and
+missing files it is a little below full. It is not in the tutti or the solo files.
 *Current mix* has it as the mixer has it (volume, mute, level, tempo), stretched to the tempo if that is
 not the notated one.
 
