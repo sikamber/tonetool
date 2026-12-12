@@ -3,7 +3,7 @@ import type { Piece } from "../api/types";
 import { PlaybackCursor } from "../music/cursor";
 import { Timeline, TimelineBuilder, type ScheduledNote } from "../music/timeline";
 import { Metronome } from "./metronome";
-import { masterGain } from "./mixes";
+import { limitedRecordingVolume, masterGain } from "./mixes";
 import { Recording, type RecordingStatus } from "./recording";
 import { defaultVoices, VoiceChannel, type VoiceSettings } from "./voiceChannel";
 
@@ -150,6 +150,7 @@ export class Player {
     if (!updated) throw new Error(`no track ${JSON.stringify(trackId)}`);
     this.channels.get(trackId)!.apply(updated);
     this.updateMaster(voices, this.state.masterVolume);
+    if (this.state.recording) this.applyRecordingLevel(this.state.recording, this.state.masterVolume, voices);
     this.emit({ voices });
   }
 
@@ -160,6 +161,7 @@ export class Player {
     const voices = this.state.voices.map((v) => ({ ...v, ...byTrack.get(v.trackId) }));
     for (const voice of voices) if (byTrack.has(voice.trackId)) this.channels.get(voice.trackId)!.apply(voice);
     this.updateMaster(voices, this.state.masterVolume);
+    if (this.state.recording) this.applyRecordingLevel(this.state.recording, this.state.masterVolume, voices);
     this.emit({ voices });
   }
 
@@ -339,11 +341,13 @@ export class Player {
   }
 
   /**
-   * The recording's own level is its slider times the `gain` it was saved with (its level at 100 %). It is not
-   * one of the voices (their gain is balanced against each other), so the total volume reaches it here.
+   * The recording's own level is its slider (held to the average of the voices, see `limitedRecordingVolume`)
+   * times the `gain` it was saved with (its level at 100 %). It is not one of the voices (their gain is
+   * balanced against each other), so the total volume reaches it here.
    */
-  private applyRecordingLevel(state: RecordingState, masterVolume = this.state.masterVolume): void {
-    this.recording?.setLevel(state.muted ? 0 : state.volume * (this.piece.audio?.gain ?? 1) * masterVolume);
+  private applyRecordingLevel(state: RecordingState, masterVolume = this.state.masterVolume, voices = this.state.voices): void {
+    const volume = limitedRecordingVolume(state.volume, voices);
+    this.recording?.setLevel(state.muted ? 0 : volume * (this.piece.audio?.gain ?? 1) * masterVolume);
   }
 
   private halt(status: PlayerStatus): void {

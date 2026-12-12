@@ -3,7 +3,7 @@ import { useT } from "../i18n/I18nProvider";
 import { hasMessage, type Translate } from "../i18n/translate";
 import { usePlayerState } from "../audio/hooks";
 import { INSTRUMENTS } from "../audio/instruments";
-import { Mixes, type MixKind } from "../audio/mixes";
+import { Mixes, recordingCap, type MixKind } from "../audio/mixes";
 import type { Player } from "../audio/player";
 import { useFocusVoice } from "./focusVoice";
 
@@ -28,6 +28,7 @@ export function VoiceMixer({ piece, player }: { piece: Piece; player: Player }) 
   const t = useT();
   const { voices, masterVolume, recording, tempoScale } = usePlayerState(player);
   const stretched = Math.abs(tempoScale / (piece.audio?.tempo_scale ?? 1) - 1) > 1e-9; // the recording is not at its own speed
+  const recordingMax = recordingCap(voices); // the recording is never louder than the voices are on average
   const labels = new Map(piece.tracks.map((t) => [t.id, t.label]));
   const { focus } = useFocusVoice(piece);
   const focusLabel = labels.get(focus) ?? focus;
@@ -130,15 +131,16 @@ export function VoiceMixer({ piece, player }: { piece: Piece; player: Player }) 
         {recording && (
           <li className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 p-3 sm:grid-cols-[8rem_1fr_1fr_4rem]">
             <span className="font-medium">{t("mixer.recording")}</span>
-            <label className="col-span-2 flex min-w-0 items-center gap-2 text-xs text-zinc-400 sm:col-span-1">
+            <label className="col-span-2 flex min-w-0 items-center gap-2 text-xs text-zinc-400 sm:col-span-1" title={t("mixer.recordingLimit")}>
               <span className="w-7 shrink-0">{t("mixer.vol")}</span>
               <input
                 type="range"
                 aria-label={t("mixer.recordingVolume")}
                 min={0}
-                max={1}
+                max={recordingMax}
                 step={0.01}
-                value={recording.volume}
+                disabled={recordingMax === 0}
+                value={Math.min(recording.volume, recordingMax)}
                 onChange={(e) => player.setRecording({ volume: Number(e.target.value) })}
                 className="min-w-0 flex-1"
               />

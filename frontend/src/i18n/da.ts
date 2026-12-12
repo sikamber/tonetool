@@ -59,6 +59,7 @@ export const da: Record<MessageKey, Message> = {
   "mixer.mute": "Slå fra",
   "mixer.recording": "Optagelse",
   "mixer.recordingVolume": "Lydstyrke for optagelsen",
+  "mixer.recordingLimit": "Optagelsen kan ikke være højere end stemmerne er i gennemsnit (en stemme, der er slået fra, tæller som 0)",
   "mixer.recordingLoading": "Indlæser…",
   "mixer.recordingFailed": "Kunne ikke indlæse optagelsen",
   "mixer.recordingTempo": "Optagelsen kan ikke sænkes eller sættes op i tempo her, så den er stum ved dette tempo",

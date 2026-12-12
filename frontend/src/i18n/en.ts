@@ -63,6 +63,7 @@ export const en = {
   "mixer.mute": "Mute",
   "mixer.recording": "Recording",
   "mixer.recordingVolume": "Recording volume",
+  "mixer.recordingLimit": "The recording cannot be louder than the voices are on average (a muted voice counts as 0)",
   "mixer.recordingLoading": "Loading…",
   "mixer.recordingFailed": "Could not load the recording",
   "mixer.recordingTempo": "The recording cannot be slowed down or sped up here, so it is silent at this tempo",

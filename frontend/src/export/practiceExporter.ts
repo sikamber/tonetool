@@ -1,6 +1,7 @@
 import { zipSync } from "fflate";
 import type { Piece } from "../api/types";
 import { audioUrl } from "../api/client";
+import { limitedRecordingVolume } from "../audio/mixes";
 import type { PlayerState } from "../audio/player";
 import { defaultVoices, type VoiceSettings } from "../audio/voiceChannel";
 import { TimelineBuilder, type Timeline } from "../music/timeline";
@@ -33,7 +34,7 @@ export class PracticeExporter {
 
   async single(state: PlayerState, format: AudioFormat): Promise<ExportedFile> {
     const name = `${new PracticeSet(this.piece, state.voices).prefix}_mix`;
-    const level = state.recording && !state.recording.muted ? state.recording.volume : 0;
+    const level = state.recording && !state.recording.muted ? limitedRecordingVolume(state.recording.volume, state.voices) : 0; // as it sounds
     const recording = this.recording({ volume: level, pan: 0 }, state.tempoScale);
     return this.renderFile(this.timeline(state), state.voices, name, format, state.metronome, state.masterVolume, recording);
   }

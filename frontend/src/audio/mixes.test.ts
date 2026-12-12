@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIX_KINDS, masterGain, Mixes } from "./mixes";
+import { limitedRecordingVolume, MIX_KINDS, masterGain, Mixes, recordingCap } from "./mixes";
 
 const ids = ["S", "A", "T", "B"];
 const mixes = new Mixes(ids);
@@ -104,5 +104,32 @@ describe("Mixes.matching", () => {
   it("lets a mix be carried to another voice", () => {
     const kind = mixes.matching(mixes.settings("stereo", "S"), "S");
     expect(mixes.settings(kind!, "T").find((v) => v.trackId === "T")).toMatchObject({ pan: -1 });
+  });
+});
+
+describe("recordingCap", () => {
+  const voice = (volume: number, muted = false) => ({ volume, muted });
+
+  it("is the average volume of the voices, a muted one counting as 0", () => {
+    expect(recordingCap([voice(1), voice(1), voice(1), voice(1)])).toBe(1);
+    expect(recordingCap([voice(1), voice(0.5)])).toBeCloseTo(0.75);
+    expect(recordingCap([voice(1), voice(1), voice(1, true), voice(0.4, true)])).toBeCloseTo(0.5);
+  });
+
+  it("is 0 when no voice sounds, and does not limit a piece without voices", () => {
+    expect(recordingCap([voice(1, true), voice(0.8, true)])).toBe(0);
+    expect(recordingCap([])).toBe(1);
+  });
+
+  it("limits the volume the recording sounds at, but only downwards", () => {
+    expect(limitedRecordingVolume(1, [voice(1), voice(0.5)])).toBeCloseTo(0.75);
+    expect(limitedRecordingVolume(0.3, [voice(1), voice(0.5)])).toBe(0.3);
+    expect(limitedRecordingVolume(0.3, [voice(1, true)])).toBe(0);
+  });
+
+  it("follows the predominant mix: the voices' average is above the 0.3 the recording gets there", () => {
+    const mixes = new Mixes(["a", "b", "c", "d"]);
+    const mix = mixes.settings("prominent", "a");
+    expect(limitedRecordingVolume(mixes.recording("prominent")!.volume, mix)).toBe(0.3);
   });
 });

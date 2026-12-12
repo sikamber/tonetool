@@ -35,6 +35,20 @@ export function masterGain(voices: readonly Pick<VoiceSettings, "volume" | "mute
   return power > 0 ? Math.min(total / Math.sqrt(power), MAX_MASTER_GAIN * total) : total;
 }
 
+/**
+ * The highest volume the recording's slider may be at: the average volume of the voices, those that are muted
+ * counting as 0, so the recording is never louder than the voices are on average (and is silent with none sounding).
+ */
+export function recordingCap(voices: readonly Pick<VoiceSettings, "volume" | "muted">[]): number {
+  if (voices.length === 0) return 1; // a piece without voices has nothing to be louder than
+  return voices.reduce((sum, v) => sum + (v.muted ? 0 : v.volume), 0) / voices.length;
+}
+
+/** The volume the recording sounds at: its slider's, but no more than `recordingCap` of these voices. */
+export function limitedRecordingVolume(volume: number, voices: readonly Pick<VoiceSettings, "volume" | "muted">[]): number {
+  return Math.min(volume, recordingCap(voices));
+}
+
 /** The most the master gain makes up for, so a single quiet voice is not blown up to full volume. */
 export const MAX_MASTER_GAIN = 1;
 

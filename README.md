@@ -181,7 +181,8 @@ the notes are in the file, a piece imported this way has no MusicXML score next 
 
 **A recording** (mp3, m4a, ogg, opus, flac or wav, up to `max_upload_mb`) can be added to a library piece
 under *Recording* on the manage page. It is stored in the piece's folder and plays with the piece, with
-its own volume and mute in the mixer. Its *Level* (0–400 %, set with the file and kept in the piece) is what
+its own volume and mute in the mixer (its slider can't go above the voices' average volume, muted voices
+counting as 0, so it never drowns them). Its *Level* (0–400 %, set with the file and kept in the piece) is what
 the mixer's 100 % means for it, to even out a recording that is louder or quieter than the voices. It is assumed to follow the piece as performed (repeats taken) and
 its tempo marks, so one number places it: how many seconds into the recording the first bar begins. When
 the tempo is changed in the player the recording follows, with its pitch kept (it is stretched by
