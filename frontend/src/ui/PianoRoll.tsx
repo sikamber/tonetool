@@ -299,7 +299,7 @@ export function PianoRoll({ piece, player }: PanelProps) {
               </span>
             ))}
             <span className="ml-2 text-zinc-500">
-              {t("roll.legend", { key: keyLabel(currentKey, t) })}
+              {keyLabel(currentKey, t)}
             </span>
           </>
         ) : (

@@ -129,7 +129,6 @@ export const en = {
   "roll.microphoneHelp":
     "Draws the pitch you sing as a line while the music plays. Use headphones, so the mic does not hear the music. Set the delay to how late you hear the music (Bluetooth: often 150–300 ms): the playhead and your line then match what you hear.",
   "roll.canvas": "Piano roll of the piece. Click to jump to that time.",
-  "roll.legend": "{key}. Notes outside the key are outlined. Darker = lowered step.",
   "roll.noKey": "No key is set. Set one on a bar in Edit to colour the notes by scale degree.",
   "mic.blocked": "Microphone access was blocked. Allow it in the browser's site settings and try again.",
   "mic.notFound": "No microphone was found. Check that it is plugged in and try again.",
