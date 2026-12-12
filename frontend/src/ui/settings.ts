@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-type Setting = boolean | number;
+type Setting = boolean | number | string;
 
 /**
  * `defaults` with the values of `stored` that fit: a key that `defaults` has, with a value of the same

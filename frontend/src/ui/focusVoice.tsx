@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import type { Piece } from "../api/types";
 
 /**
@@ -20,7 +20,7 @@ const FocusContext = createContext<FocusState | null>(null);
  * Holds the choice of voice for the panels below it. A panel does not need the page to hand it the
  * voice, nor another panel to have a way to choose one: it asks `useFocusVoice`, which works (with the
  * first voice, and a choice that does nothing) even where no provider is above it. `initial` is the
- * voice to start with, and `onChosen` is told the voice chosen (that one too), as for remembering it.
+ * voice in focus until one is chosen, and `onChosen` is told a choice (not `initial`), as for remembering it.
  */
 export function FocusVoiceProvider({
   initial = null,
@@ -31,13 +31,18 @@ export function FocusVoiceProvider({
   onChosen?: (trackId: string) => void;
   children: ReactNode;
 }) {
-  const [chosen, choose] = useState<string | null>(initial);
-  useEffect(() => {
-    if (chosen !== null) onChosen?.(chosen);
-    // `onChosen` is only told about changes of the choice
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen]);
-  const value = useMemo(() => ({ chosen, choose }), [chosen]);
+  const [own, setOwn] = useState<string | null>(null);
+  const chosen = own ?? initial;
+  const value = useMemo(
+    () => ({
+      chosen,
+      choose: (trackId: string) => {
+        setOwn(trackId);
+        onChosen?.(trackId);
+      },
+    }),
+    [chosen, onChosen],
+  );
   return <FocusContext.Provider value={value}>{children}</FocusContext.Provider>;
 }
 

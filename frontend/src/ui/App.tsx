@@ -1,13 +1,14 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useLogout, usePieces, useSession } from "../api/hooks";
-import type { PieceSummary, SessionStatus } from "../api/types";
+import type { SessionStatus } from "../api/types";
 import { LanguageSelect } from "../i18n/LanguageSelect";
 import { useT } from "../i18n/I18nProvider";
 import { LoginPage } from "./LoginPage";
 import { ManagePage } from "./ManagePage";
-import { PieceVoicePicker } from "./PieceVoicePicker";
 import { PlayerPage } from "./PlayerPage";
 import { hrefForRoute, navigate, useRoute } from "./route";
+import { StartPage } from "./StartPage";
+import { useVoiceType } from "./voiceChoice";
 import { voiceMemory } from "./voiceMemory";
 
 function Shell({ children, session }: { children: ReactNode; session?: SessionStatus }) {
@@ -48,8 +49,8 @@ function Shell({ children, session }: { children: ReactNode; session?: SessionSt
       </header>
       )}
       {children}
-      {/* a player with a piece open has the language in its page settings, and no room for a footer */}
-      {!(route.page === "player" && route.pieceId !== null) && (
+      {/* the player and its start page have the language themselves */}
+      {!(session && route.page === "player") && (
         <footer className="mt-10 flex justify-end">
           <LanguageSelect />
         </footer>
@@ -77,15 +78,10 @@ function Library() {
   return route.page === "manage" ? <ManagePage pieceId={route.pieceId} /> : <PlayerRoute pieceId={route.pieceId} />;
 }
 
-/** The start page: choose a piece and then its voice (see `PieceVoicePicker`). */
-function StartPage({ pieces, onChoose }: { pieces: PieceSummary[]; onChoose: (id: string, trackId: string) => void }) {
-  const [pickedId, setPickedId] = useState<string | null>(null);
-  return <PieceVoicePicker pieces={pieces} pickedId={pickedId} onPick={setPickedId} onChoose={onChoose} />;
-}
-
 function PlayerRoute({ pieceId }: { pieceId: string | null }) {
   const t = useT();
   const pieces = usePieces();
+  const [voiceType, setVoiceType] = useVoiceType();
   // a voice chosen along with a piece is what the piece starts with (the page is made anew for each piece)
   const select = (id: string, trackId: string | null = null) => {
     if (trackId !== null) voiceMemory.remember(id, trackId);
@@ -100,14 +96,16 @@ function PlayerRoute({ pieceId }: { pieceId: string | null }) {
     <>
       {pieces.isPending && <p className="text-zinc-400">{t("app.loadingPieces")}</p>}
       {pieces.isError && <p className="text-red-400">{t("app.piecesError", { message: pieces.error.message })}</p>}
-      {/* with a piece open, choosing another piece is in the header of the player; the list is for starting */}
-      {pieces.data && !current && <StartPage pieces={pieces.data} onChoose={select} />}
+      {/* with a piece open, choosing another piece is in the header of the player; the start page is for starting */}
+      {pieces.data && !current && <StartPage pieces={pieces.data} onStart={select} voiceType={voiceType} onVoiceType={setVoiceType} />}
       {pieces.data && current && (
         <PlayerPage
           key={current.id}
           summary={current}
           pieces={pieces.data}
           onSelect={select}
+          voiceType={voiceType}
+          onVoiceType={setVoiceType}
         />
       )}
     </>

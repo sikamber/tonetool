@@ -92,13 +92,17 @@ The editor in the app edits exactly these values (see below).
 
 The backend only stores and serves pieces; the browser unrolls the sections (`frontend/src/music/timeline.ts`)
 and plays them with sampled instruments through Web Audio, so volume, pan and instrument per
-voice change instantly. Pick a piece and then its voice (two steps, on the start page; once a piece is open, the title and the voice in the header each have their own list), press play, or click a section to start from there. The page has
+voice change instantly. The start page has everything to choose at once, and a *Start* button: the song, your voice type (S1 to B2,
+or "per song"), the mix to open songs with and the language. The voice type and mix are remembered. Choosing a
+song shows its parts with yours marked: the part with your number where your voice is split, else the one part
+of your kind, or the part you chose for that song before. Where there is nothing to go by, you choose one. The
+voice type can also be changed in the page gear, which has a link back to the start page. Once a piece is open, the title and the voice in the header each have their own list. Press play, or click a section to start from there. The page has
 a few **panels**, each a `PlaybackPanel` subclass in `frontend/src/ui/panels.tsx` (so adding or
 reordering one does not touch the page): the sections, the lyrics and the piano roll.
 Panels do not depend on one another: they get only the piece and the player, and share nothing but the
 voice in focus (`useFocusVoice`), which defaults to the first voice, so any of them works on its own.
 
-The top of the page is the piece's title and the **voice in focus**, each with a chevron that opens a list to choose another. Choosing a voice changes it at once; choosing another piece goes to it, with the voice last chosen for it (remembered in the browser), or, the first time, the voice of the same name if it has one (Alto stays Alto), else its first voice. The lyrics are the focused voice's, and
+The top of the page is the piece's title and the **voice in focus**, each with a chevron that opens a list to choose another. Choosing a voice changes it at once; choosing another piece goes to it, with the voice last chosen for it (remembered in the browser), else the one for your voice type, else the voice of the same name if it has one (Alto stays Alto), else its first voice. The lyrics are the focused voice's, and
 the piano roll shows its notes in colour and the other voices' in grey. The **lyrics** show the whole
 current section (with the sung syllable highlighted, and scrolled to the sung line; the box is as tall as the
 tallest section of the voice, up to a limit, so it does not change size between sections); click any
@@ -117,7 +121,7 @@ quiet or muted, are made up for instead of playing at a fraction of that (`maste
 *Current mix* download follows the total volume; the practice set does not (it always uses the defaults).
 The mixer starts with shortcut buttons, around the voice in focus: *Solo*, *Predominant*, *Stereo*,
 *Even* (everyone at full volume, centred) and *Missing* (even, with that voice muted). The first three are
-the practice set's mixes, from the same code. A piece opens with *Predominant* around the voice you opened it with. When you put another voice in
+the practice set's mixes, from the same code. A piece opens with the mix chosen on the start page (*Predominant* until then) around your voice. When you put another voice in
 focus the mix goes with it (predominant stays predominant, stereo stays stereo), unless you have adjusted
 something by hand since: then it is left as it is.
 A **gear** at the right of the piece's header has the settings of the page: which of the sections, the lyrics

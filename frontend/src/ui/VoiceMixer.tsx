@@ -17,7 +17,7 @@ const panLabel = (pan: number, t: Translate): string =>
   Math.abs(pan) < 0.05 ? t("pan.center") : `${Math.abs(Math.round(pan * 100))}${pan < 0 ? t("pan.left") : t("pan.right")}`;
 
 /** The mix shortcuts, in the order they are shown: what each does is in its tooltip. */
-const SHORTCUTS: readonly MixKind[] = ["solo", "prominent", "stereo", "even", "missing"];
+export const MIX_SHORTCUTS: readonly MixKind[] = ["solo", "prominent", "stereo", "even", "missing"];
 
 /**
  * Volume, pan, instrument and mute of every voice, one to a row (shown in a popup of the playback bar),
@@ -55,7 +55,7 @@ export function VoiceMixer({ piece, player }: { piece: Piece; player: Player }) 
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-zinc-800 p-3">
         <span className="mr-1 text-xs text-zinc-400">{t("mixer.mixFor", { voice: focusLabel })}</span>
-        {SHORTCUTS.map((kind) => (
+        {MIX_SHORTCUTS.map((kind) => (
           <button
             key={kind}
             type="button"
