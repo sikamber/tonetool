@@ -1,4 +1,5 @@
 import type { Key, Mode } from "../api/types";
+import { useT } from "../i18n/I18nProvider";
 import { keyLabel, TONICS } from "../music/key";
 
 const input = "rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm";
@@ -25,17 +26,18 @@ export function KeyField({
   label: string;
   onChange: (key: Key | null) => void;
 }) {
+  const t = useT();
   const own = marked ? value : null;
   const tonics: readonly string[] = own && !TONICS.some((t) => t === own.tonic) ? [...TONICS, own.tonic] : TONICS;
   return (
-    <span className="flex items-center gap-1" title={marked ? "A key mark on this bar" : "Inherited from the mark before; choose a key to put a mark here"}>
+    <span className="flex items-center gap-1" title={marked ? t("key.markTitle") : t("key.inheritedTitle")}>
       <select
-        aria-label={`${label} tonic`}
+        aria-label={t("key.tonic", { label })}
         value={own?.tonic ?? ""}
         onChange={(e) => onChange(e.target.value ? { tonic: e.target.value, mode: own?.mode ?? value?.mode ?? "major" } : null)}
         className={`${input} ${marked ? "text-zinc-100" : "text-zinc-500"}`}
       >
-        <option value="">{before ? `↳ ${keyLabel(before)}` : "no key"}</option>
+        <option value="">{before ? `↳ ${keyLabel(before, t)}` : t("key.none")}</option>
         {tonics.map((tonic) => (
           <option key={tonic} value={tonic}>
             {tonic}
@@ -43,14 +45,14 @@ export function KeyField({
         ))}
       </select>
       <select
-        aria-label={`${label} mode`}
+        aria-label={t("key.mode", { label })}
         value={own?.mode ?? "major"}
         disabled={own === null}
         onChange={(e) => own && onChange({ ...own, mode: e.target.value as Mode })}
         className={`${input} text-zinc-100 disabled:opacity-40`}
       >
-        <option value="major">major</option>
-        <option value="minor">minor</option>
+        <option value="major">{t("key.major")}</option>
+        <option value="minor">{t("key.minor")}</option>
       </select>
     </span>
   );

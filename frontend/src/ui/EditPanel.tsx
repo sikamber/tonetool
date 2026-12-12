@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "../api/client";
 import { useSavePiece } from "../api/hooks";
+import { useT } from "../i18n/I18nProvider";
 import { formatRanges, parseRanges, PieceDraft, sameSegments, VOICE_KINDS } from "../music/pieceDraft";
 import { describeSection } from "../music/sections";
 import type { Section, VoiceKind } from "../api/types";
@@ -21,6 +22,7 @@ interface Props {
 
 /** Edit a piece's title, voices, sections and bars (tempo, key, swing, melody voice, lyric lines). Changes show in the player at once; Save stores them. */
 export function EditPanel({ pieceId, draft, onChange }: Props) {
+  const t = useT();
   const save = useSavePiece(pieceId);
   const errors = save.error instanceof ApiError ? save.error.messages : save.error ? [save.error.message] : [];
   const { piece } = draft;
@@ -28,11 +30,11 @@ export function EditPanel({ pieceId, draft, onChange }: Props) {
   return (
     <section className="space-y-6 rounded-lg border border-amber-400/40 bg-zinc-900 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-medium uppercase tracking-wide text-zinc-400">Edit piece</h3>
+        <h3 className="text-sm font-medium uppercase tracking-wide text-zinc-400">{t("edit.title")}</h3>
         <div className="flex items-center gap-3">
-          {draft.dirty && <span className="text-xs text-amber-300">Unsaved changes</span>}
+          {draft.dirty && <span className="text-xs text-amber-300">{t("edit.unsaved")}</span>}
           <button type="button" className={buttonClass} disabled={!draft.dirty || save.isPending} onClick={() => { save.reset(); onChange(draft.revert()); }}>
-            Revert
+            {t("edit.revert")}
           </button>
           <button
             type="button"
@@ -40,7 +42,7 @@ export function EditPanel({ pieceId, draft, onChange }: Props) {
             onClick={() => save.mutate(draft.toEdits())}
             className="rounded-md bg-amber-400 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {save.isPending ? "Saving…" : "Save"}
+            {save.isPending ? t("edit.saving") : t("edit.save")}
           </button>
         </div>
       </div>
@@ -54,7 +56,7 @@ export function EditPanel({ pieceId, draft, onChange }: Props) {
       )}
 
       <label className="block text-sm text-zinc-400">
-        Title
+        {t("edit.pieceTitle")}
         <input
           value={piece.title}
           onChange={(e) => onChange(draft.setTitle(e.target.value))}
@@ -63,26 +65,26 @@ export function EditPanel({ pieceId, draft, onChange }: Props) {
       </label>
 
       <div>
-        <h4 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">Voices</h4>
+        <h4 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">{t("edit.voices")}</h4>
         <ul className="space-y-2">
           {piece.tracks.map((track) => (
             <li key={track.id} className="flex flex-wrap items-center gap-3">
               <span className="w-8 font-mono text-xs text-zinc-500">{track.id}</span>
               <input
-                aria-label={`${track.id} label`}
+                aria-label={t("edit.voiceLabel", { id: track.id })}
                 value={track.label}
                 onChange={(e) => onChange(draft.setTrack(track.id, { label: e.target.value }))}
                 className={`${input} w-40`}
               />
               <select
-                aria-label={`${track.id} voice kind`}
+                aria-label={t("edit.voiceKind", { id: track.id })}
                 value={track.voice ?? "other"}
                 onChange={(e) => onChange(draft.setTrack(track.id, { voice: e.target.value as VoiceKind }))}
                 className={input}
               >
                 {VOICE_KINDS.map((kind) => (
                   <option key={kind} value={kind}>
-                    {kind}
+                    {kind === "other" ? t("edit.voiceKind.other") : kind}
                   </option>
                 ))}
               </select>
@@ -93,7 +95,7 @@ export function EditPanel({ pieceId, draft, onChange }: Props) {
 
       <div>
         <h4 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">
-          Sections <span className="normal-case text-zinc-600">(played in this order; bars count from 1)</span>
+          {t("edit.sections")} <span className="normal-case text-zinc-600">{t("edit.sectionsHint")}</span>
         </h4>
         <ul className="space-y-3">
           {piece.sections.map((section, index) => (
@@ -101,7 +103,7 @@ export function EditPanel({ pieceId, draft, onChange }: Props) {
           ))}
         </ul>
         <button type="button" className={`${buttonClass} mt-3`} onClick={() => onChange(draft.addSection())}>
-          Add section
+          {t("edit.addSection")}
         </button>
       </div>
 
@@ -121,6 +123,7 @@ function SectionRow({
   index: number;
   onChange: (draft: PieceDraft) => void;
 }) {
+  const t = useT();
   const { piece } = draft;
   const measureCount = piece.measures.length;
   const [text, setText] = useState(() => formatRanges(section.segments));
@@ -144,7 +147,7 @@ function SectionRow({
   return (
     <li className="grid gap-x-3 gap-y-2 rounded-md border border-zinc-800 p-3 sm:grid-cols-[1fr_1fr_auto]">
       <label className="text-xs text-zinc-500">
-        Name
+        {t("edit.name")}
         <input
           value={section.name}
           onChange={(e) => onChange(draft.renameSection(section.id, e.target.value))}
@@ -152,7 +155,7 @@ function SectionRow({
         />
       </label>
       <label className="text-xs text-zinc-500">
-        Bars
+        {t("edit.bars")}
         <input
           value={text}
           aria-invalid={!parsed.ok}
@@ -164,64 +167,64 @@ function SectionRow({
           className={`${input} mt-1 block w-full text-zinc-100 ${parsed.ok ? "" : "border-red-400"}`}
         />
         {!parsed.ok && <span className="text-red-400">{parsed.error}</span>}
-        {parsed.ok && printed !== typed && <span className="text-zinc-500">printed as {printed}</span>}
+        {parsed.ok && printed !== typed && <span className="text-zinc-500">{t("edit.printedAs", { range: printed })}</span>}
       </label>
       <div className="flex items-end gap-2">
-        <button type="button" aria-label="Move up" disabled={index === 0} className={buttonClass} onClick={() => onChange(draft.moveSection(section.id, -1))}>
+        <button type="button" aria-label={t("edit.moveUp")} disabled={index === 0} className={buttonClass} onClick={() => onChange(draft.moveSection(section.id, -1))}>
           ↑
         </button>
-        <button type="button" aria-label="Move down" disabled={index === last} className={buttonClass} onClick={() => onChange(draft.moveSection(section.id, 1))}>
+        <button type="button" aria-label={t("edit.moveDown")} disabled={index === last} className={buttonClass} onClick={() => onChange(draft.moveSection(section.id, 1))}>
           ↓
         </button>
-        <button type="button" aria-label="Remove section" disabled={last === 0} className={buttonClass} onClick={() => onChange(draft.removeSection(section.id))}>
-          Remove
+        <button type="button" aria-label={t("edit.removeSectionLabel")} disabled={last === 0} className={buttonClass} onClick={() => onChange(draft.removeSection(section.id))}>
+          {t("edit.remove")}
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 sm:col-span-3">
         <label className="flex items-center gap-2">
-          Lyric line
+          {t("edit.lyricLine")}
           <select
             value={lyric}
             onChange={(e) => onChange(draft.setLyricNumber(section.id, e.target.value || null))}
             className={`${input} text-zinc-100`}
           >
-            <option value="">none</option>
+            <option value="">{t("edit.lyricNone")}</option>
             {lines.map((line) => (
               <option key={line} value={line}>
-                line {line}
+                {t("edit.lyricLineN", { line })}
               </option>
             ))}
-            <option value={ANY_LYRIC_LINE} title="For voices whose lyrics are on different lines from note to note">
-              any (the first lyric of each note)
+            <option value={ANY_LYRIC_LINE} title={t("edit.lyricAnyHint")}>
+              {t("edit.lyricAny")}
             </option>
-            {lyric && lyric !== ANY_LYRIC_LINE && !lines.includes(lyric) && <option value={lyric}>line {lyric} (not in these bars)</option>}
+            {lyric && lyric !== ANY_LYRIC_LINE && !lines.includes(lyric) && <option value={lyric}>{t("edit.lyricMissing", { line: lyric })}</option>}
           </select>
         </label>
-        <label className="flex items-center gap-2" title="The tempo mark of the section's first bar; the tempo goes on until the next mark">
-          Tempo at bar {printedFirst}
+        <label className="flex items-center gap-2" title={t("edit.tempoAtHint")}>
+          {t("edit.tempoAt", { bar: printedFirst })}
           <TempoField
-            label={`${section.name} tempo`}
+            label={t("edit.sectionTempo", { name: section.name })}
             value={draft.tempos[first] ?? 0}
             marked={piece.measures[first]?.tempo != null}
             required={first === 0}
             onChange={(tempo) => onChange(draft.setMeasure(first, { tempo }))}
           />
-          <span>BPM</span>
+          <span>{t("edit.bpm")}</span>
         </label>
-        <label className="flex items-center gap-2" title="The key mark of the section's first bar; the key goes on until the next mark">
-          Key at bar {printedFirst}
+        <label className="flex items-center gap-2" title={t("edit.keyAtHint")}>
+          {t("edit.keyAt", { bar: printedFirst })}
           <KeyField
-            label={`${section.name} key`}
+            label={t("edit.sectionKey", { name: section.name })}
             value={draft.keys[first] ?? null}
             before={draft.keyBefore(first)}
             marked={piece.measures[first]?.key != null}
             onChange={(key) => onChange(draft.setMeasure(first, { key }))}
           />
         </label>
-        <label className="flex items-center gap-2" title="The swing mark of the section's first bar; the swing goes on until the next mark">
-          Swing at bar {printedFirst}
+        <label className="flex items-center gap-2" title={t("edit.swingAtHint")}>
+          {t("edit.swingAt", { bar: printedFirst })}
           <SwingField
-            label={`${section.name} swing`}
+            label={t("edit.sectionSwing", { name: section.name })}
             value={draft.swings[first]!}
             before={draft.swingBefore(first)}
             marked={piece.measures[first]?.swing != null}
@@ -230,9 +233,9 @@ function SectionRow({
         </label>
         <span
           className={`rounded-full border px-2 py-0.5 ${section.source === "user" ? "border-amber-400/50 text-amber-300" : "border-zinc-700"}`}
-          title={section.source === "user" ? "Set by a person" : "Suggested from the score"}
+          title={section.source === "user" ? t("edit.source.userHint") : t("edit.source.autoHint")}
         >
-          {section.source ?? "auto"}
+          {section.source === "user" ? t("edit.source.user") : t("edit.source.auto")}
         </span>
       </div>
     </li>
@@ -247,6 +250,7 @@ function SectionRow({
  * each voice sings in the bar, which also tells you who has the words.
  */
 function BarList({ draft, onChange }: { draft: PieceDraft; onChange: (draft: PieceDraft) => void }) {
+  const t = useT();
   const { piece } = draft;
   const tempos = draft.tempos;
   const marks = piece.measures.filter((m) => m.tempo != null).length;
@@ -257,33 +261,32 @@ function BarList({ draft, onChange }: { draft: PieceDraft; onChange: (draft: Pie
   return (
     <details>
       <summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-zinc-500">
-        Bars{" "}
+        {t("edit.bars")}{" "}
         <span className="normal-case text-zinc-600">
-          ({marks} tempo {marks === 1 ? "mark" : "marks"}, {keyMarks} key {keyMarks === 1 ? "mark" : "marks"}, {swingMarks} swing {swingMarks === 1 ? "mark" : "marks"}, {melodyMarks} melody{" "}
-          {melodyMarks === 1 ? "mark" : "marks"}, {lines} lyric {lines === 1 ? "line" : "lines"})
+          ({t("edit.tempoMarks", { count: marks })}, {t("edit.keyMarks", { count: keyMarks })}, {t("edit.swingMarks", { count: swingMarks })}, {t("edit.melodyMarks", { count: melodyMarks })}, {t("edit.lyricLines", { count: lines })})
         </span>
       </summary>
       <ul className="mt-3 flex flex-col gap-1">
         {piece.measures.map((measure, i) => (
           <li key={measure.index} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
-            <span className="w-14 text-right font-mono">bar {measure.number}</span>
+            <span className="w-14 text-right font-mono">{t("edit.bar", { number: measure.number })}</span>
             <TempoField
-              label={`Tempo of bar ${measure.number}`}
+              label={t("edit.tempoOfBar", { number: measure.number })}
               value={tempos[i] ?? 0}
               marked={measure.tempo != null}
               required={i === 0}
               onChange={(tempo) => onChange(draft.setMeasure(i, { tempo }))}
             />
-            <span>BPM</span>
+            <span>{t("edit.bpm")}</span>
             <KeyField
-              label={`Key at bar ${measure.number}`}
+              label={t("edit.keyAtBar", { number: measure.number })}
               value={draft.keys[i] ?? null}
               before={draft.keyBefore(i)}
               marked={measure.key != null}
               onChange={(key) => onChange(draft.setMeasure(i, { key }))}
             />
             <SwingField
-              label={`Swing at bar ${measure.number}`}
+              label={t("edit.swingAtBar", { number: measure.number })}
               value={draft.swings[i]!}
               before={draft.swingBefore(i)}
               marked={measure.swing != null}
@@ -292,17 +295,17 @@ function BarList({ draft, onChange }: { draft: PieceDraft; onChange: (draft: Pie
             <MelodyField
               draft={draft}
               index={i}
-              label={`Melody voice at bar ${measure.number}`}
+              label={t("edit.melodyAtBar", { number: measure.number })}
               onChange={(melody) => onChange(draft.setMeasure(i, { melody }))}
             />
-            <label className="ml-auto flex items-center gap-1" title="A new line of lyrics starts at this bar">
+            <label className="ml-auto flex items-center gap-1" title={t("edit.lineStartHint")}>
               <input
                 type="checkbox"
-                aria-label={`Lyric line starts at bar ${measure.number}`}
+                aria-label={t("edit.lineStartsAt", { number: measure.number })}
                 checked={measure.line_start}
                 onChange={(e) => onChange(draft.setMeasure(i, { line_start: e.target.checked }))}
               />
-              line
+              {t("edit.line")}
             </label>
           </li>
         ))}

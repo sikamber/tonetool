@@ -3,6 +3,7 @@ import { usePiece } from "../api/hooks";
 import type { Piece, PieceSummary } from "../api/types";
 import { usePlayer } from "../audio/hooks";
 import { Mixes } from "../audio/mixes";
+import { useT } from "../i18n/I18nProvider";
 import type { Player } from "../audio/player";
 import { FocusVoiceProvider, useFocusVoice } from "./focusVoice";
 import { PLAYBACK_PANELS } from "./panels";
@@ -20,9 +21,10 @@ interface Props {
 }
 
 export function PlayerPage({ summary, pieces, onSelect, initialVoice }: Props) {
+  const t = useT();
   const piece = usePiece(summary.id);
-  if (piece.isPending) return <p className="text-zinc-400">Loading…</p>;
-  if (piece.isError) return <p className="text-red-400">Could not load piece: {piece.error.message}</p>;
+  if (piece.isPending) return <p className="text-zinc-400">{t("app.loading")}</p>;
+  if (piece.isError) return <p className="text-red-400">{t("app.pieceError", { message: piece.error.message })}</p>;
   return <PieceView piece={piece.data} {...{ summary, pieces, onSelect, initialVoice }} />;
 }
 

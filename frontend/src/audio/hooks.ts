@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Piece } from "../api/types";
+import { useT } from "../i18n/I18nProvider";
+import { english, type Translate } from "../i18n/translate";
 import { PitchTrace } from "../pitch/pitchTrace";
 import { PitchListener } from "./pitchListener";
 import { Player, type PlayerState } from "./player";
@@ -61,13 +63,13 @@ export function usePlaybackPosition(player: Player): PlaybackPosition {
 }
 
 /** What a person should be told when the microphone could not be started. */
-export function describeMicrophoneError(error: unknown): string {
+export function describeMicrophoneError(error: unknown, t: Translate = english): string {
   if (error instanceof DOMException) {
-    if (error.name === "NotAllowedError") return "Microphone access was blocked. Allow it in the browser's site settings and try again.";
-    if (error.name === "NotFoundError") return "No microphone was found. Check that it is plugged in and try again.";
-    if (error.name === "NotReadableError") return "The microphone could not be opened. Another app may be using it.";
+    if (error.name === "NotAllowedError") return t("mic.blocked");
+    if (error.name === "NotFoundError") return t("mic.notFound");
+    if (error.name === "NotReadableError") return t("mic.notReadable");
   }
-  return `Could not start the microphone: ${error instanceof Error ? error.message : String(error)}`;
+  return t("mic.failed", { message: error instanceof Error ? error.message : String(error) });
 }
 
 /**
@@ -83,6 +85,9 @@ export function usePitchTrace(player: Player, enabled: boolean, latencySec: numb
   const trace = useMemo(() => new PitchTrace(), [player]); // eslint-disable-line react-hooks/exhaustive-deps
   const report = useRef(onError);
   report.current = onError;
+  const translate = useT();
+  const t = useRef(translate);
+  t.current = translate;
   const latency = useRef(latencySec);
   latency.current = latencySec;
 
@@ -100,7 +105,7 @@ export function usePitchTrace(player: Player, enabled: boolean, latencySec: numb
         else listener = started;
       },
       (error) => {
-        if (!cancelled) report.current(describeMicrophoneError(error));
+        if (!cancelled) report.current(describeMicrophoneError(error, t.current));
       },
     );
     return () => {

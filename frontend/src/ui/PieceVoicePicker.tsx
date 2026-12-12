@@ -1,4 +1,5 @@
 import type { PieceSummary } from "../api/types";
+import { useT } from "../i18n/I18nProvider";
 import { PieceList } from "./PieceList";
 
 /**
@@ -21,6 +22,7 @@ export function PieceVoicePicker({
   onChoose: (pieceId: string, trackId: string) => void;
   current?: { pieceId: string; trackId: string } | null;
 }) {
+  const t = useT();
   const picked = pieces.find((p) => p.id === pickedId) ?? null;
   if (picked === null) {
     return (
@@ -32,18 +34,18 @@ export function PieceVoicePicker({
   return (
     <section>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="text-sm font-medium text-zinc-100">Choose a voice</h3>
+        <h3 className="text-sm font-medium text-zinc-100">{t("picker.chooseVoice")}</h3>
         <button
           type="button"
-          aria-label="Back to the pieces"
-          title="Back to the pieces"
+          aria-label={t("picker.back")}
+          title={t("picker.back")}
           onClick={() => onPick(null)}
           className="rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
         >
-          ← Pieces
+          {t("picker.backShort")}
         </button>
       </div>
-      <div role="group" aria-label="Voice in focus" className="flex flex-wrap gap-2 text-sm">
+      <div role="group" aria-label={t("header.voiceInFocus")} className="flex flex-wrap gap-2 text-sm">
         {picked.tracks.map((track) => {
           const isCurrent = current?.pieceId === picked.id && current.trackId === track.id;
           return (

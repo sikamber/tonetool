@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Piece, PieceSummary } from "../api/types";
+import { useT } from "../i18n/I18nProvider";
 import { useFocusVoice } from "./focusVoice";
 import { PieceList } from "./PieceList";
 import { Popup } from "./Popup";
@@ -34,6 +35,7 @@ export function PieceHeader({
   /** Go to another piece with this voice in focus (null: its first). */
   onSelect: (pieceId: string, trackId: string | null) => void;
 }) {
+  const t = useT();
   const { focus, setFocus } = useFocusVoice(piece);
   const [open, setOpen] = useState<"piece" | "voice" | null>(null); // one list at a time
   const voice = piece.tracks.find((t) => t.id === focus);
@@ -49,7 +51,7 @@ export function PieceHeader({
   return (
     <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
       <Popup
-        label="Choose piece"
+        label={t("header.choosePiece")}
         open={open === "piece"}
         onOpenChange={toggle("piece")}
         align="left"
@@ -65,7 +67,7 @@ export function PieceHeader({
         <PieceList compact pieces={[...pieces]} selectedId={selectedId} onSelect={choosePiece} />
       </Popup>
       <Popup
-        label="Choose voice"
+        label={t("header.chooseVoice")}
         open={open === "voice"}
         onOpenChange={toggle("voice")}
         align="left"
@@ -78,7 +80,7 @@ export function PieceHeader({
           </>
         }
       >
-        <div role="group" aria-label="Voice in focus" className="flex flex-wrap gap-2 text-sm">
+        <div role="group" aria-label={t("header.voiceInFocus")} className="flex flex-wrap gap-2 text-sm">
           {piece.tracks.map((track) => (
             <button
               key={track.id}

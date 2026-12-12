@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import { usePlaybackPosition, usePlayerState } from "../audio/hooks";
+import { useT } from "../i18n/I18nProvider";
 import { LyricsView, type LyricLine, type LyricSyllable, type LyricWord } from "../music/lyrics";
 import { useFocusVoice } from "./focusVoice";
 import type { PanelProps } from "./panels";
@@ -15,6 +16,7 @@ const DEFAULT_SETTINGS: { show: boolean; showMelodyLyrics: boolean } = { show: t
  * own, so a voice on "du" sees what the words are.
  */
 export function LyricsPane({ piece, player }: PanelProps) {
+  const t = useT();
   const { focus } = useFocusVoice(piece);
   const [settings, change] = useSettings("tonetool.lyrics", DEFAULT_SETTINGS);
   const { status } = usePlayerState(player);
@@ -50,10 +52,10 @@ export function LyricsPane({ piece, player }: PanelProps) {
 
   return (
     <section>
-      <PanelHeader title="Lyrics" settingsLabel="Lyrics settings" open={settings.show}>
-        <CheckSetting label="Show lyrics box" checked={settings.show} onChange={(checked) => change({ show: checked })} />
+      <PanelHeader title={t("lyrics.title")} settingsLabel={t("lyrics.settings")} open={settings.show}>
+        <CheckSetting label={t("lyrics.showBox")} checked={settings.show} onChange={(checked) => change({ show: checked })} />
         <CheckSetting
-          label="Show melody lyrics"
+          label={t("lyrics.showMelody")}
           checked={settings.showMelodyLyrics}
           onChange={(checked) => change({ showMelodyLyrics: checked })}
         />
@@ -85,7 +87,7 @@ export function LyricsPane({ piece, player }: PanelProps) {
                       <Line words={line.words} current={current ? sung : null} onSeek={(t) => player.seek(t)} />
                     ) : (
                       // this voice rests through the line while the melody sings: an ellipsis, so the two rows still line up
-                      <p className="text-lg leading-relaxed text-zinc-600 sm:text-xl" aria-label="rests">
+                      <p className="text-lg leading-relaxed text-zinc-600 sm:text-xl" aria-label={t("lyrics.rests")}>
                         …
                       </p>
                     )}
@@ -106,16 +108,17 @@ export function LyricsPane({ piece, player }: PanelProps) {
  * with these notes, small and faint over the voice's own line. Click a word to go there.
  */
 function MelodyLine({ words, voice, onSeek }: { words: LyricWord[]; voice: string | undefined; onSeek: (seconds: number) => void }) {
+  const t = useT();
   return (
-    <p className="text-sm leading-snug text-zinc-500" title={voice ? `The words, as sung by ${voice}` : "The words"}>
+    <p className="text-sm leading-snug text-zinc-500" title={voice ? t("lyrics.wordsBy", { voice }) : t("lyrics.words")}>
       {voice && <span className="mr-2 text-[10px] uppercase tracking-wide text-zinc-600">{voice}</span>}
-      {words.length === 0 && <span aria-label="rests">…</span>}
+      {words.length === 0 && <span aria-label={t("lyrics.rests")}>…</span>}
       {words.map((word, w) => (
         <button
           key={w}
           type="button"
           onClick={() => onSeek(word.syllables[0]!.startSec)}
-          title="Go here"
+          title={t("lyrics.goHere")}
           className="mr-[0.4em] whitespace-nowrap rounded-sm hover:text-zinc-300"
         >
           {word.syllables.map((syllable) => syllable.text).join("")}
@@ -134,6 +137,7 @@ function Line({
   current: LyricSyllable | null;
   onSeek: (seconds: number) => void;
 }) {
+  const t = useT();
   return (
     <p className="text-lg leading-relaxed text-balance sm:text-xl">
       {words.map((word, w) => (
@@ -146,7 +150,7 @@ function Line({
                 key={syllable.startSec}
                 type="button"
                 onClick={() => onSeek(syllable.startSec)}
-                title="Go here"
+                title={t("lyrics.goHere")}
                 className={`rounded-sm px-px ${
                   isCurrent ? "bg-amber-400 text-zinc-950" : done ? "text-zinc-500 hover:text-zinc-300" : "text-zinc-100 hover:bg-zinc-800"
                 }`}

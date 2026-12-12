@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useT } from "../i18n/I18nProvider";
 
 const input = "rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm";
 
@@ -26,6 +27,7 @@ export function TempoField({
   label: string;
   onChange: (tempo: number | null) => void;
 }) {
+  const t = useT();
   const [text, setText] = useState(show(value));
   const [focused, setFocused] = useState(false);
   const trimmed = text.trim();
@@ -45,7 +47,7 @@ export function TempoField({
       aria-label={label}
       aria-invalid={!valid}
       value={text}
-      title={marked ? "A tempo mark on this bar" : "Inherited from the mark before; type a number to put a mark here"}
+      title={marked ? t("tempo.markTitle") : t("tempo.inheritedTitle")}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       onChange={(e) => {

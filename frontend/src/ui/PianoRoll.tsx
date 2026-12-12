@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { usePitchTrace, usePlaybackPosition, usePlayerState } from "../audio/hooks";
+import { useT } from "../i18n/I18nProvider";
 import { keyLabel } from "../music/key";
 import { PianoRollLayout } from "../music/pianoRoll";
 import { useFocusVoice } from "./focusVoice";
@@ -59,6 +60,7 @@ function useAvailableHeight(ref: RefObject<HTMLElement | null>): number {
  * needs a huge canvas. While playing, the canvas is repainted every frame for a smooth playhead.
  */
 export function PianoRoll({ piece, player }: PanelProps) {
+  const t = useT();
   const { focus } = useFocusVoice(piece);
   const state = usePlayerState(player);
   const timeline = player.getTimeline();
@@ -192,13 +194,13 @@ export function PianoRoll({ piece, player }: PanelProps) {
 
   return (
     <section>
-      <PanelHeader title="Piano roll" settingsLabel="Piano roll settings" open={show}>
-          <CheckSetting label="Show piano roll" checked={show} onChange={(checked) => change({ show: checked })} />
+      <PanelHeader title={t("roll.title")} settingsLabel={t("roll.settings")} open={show}>
+          <CheckSetting label={t("roll.show")} checked={show} onChange={(checked) => change({ show: checked })} />
           <label className="flex items-center justify-between gap-3">
-            Zoom
+            {t("roll.zoom")}
             <input
               type="range"
-              aria-label="Piano roll zoom"
+              aria-label={t("roll.zoomLabel")}
               min={20}
               max={200}
               step={10}
@@ -208,10 +210,10 @@ export function PianoRoll({ piece, player }: PanelProps) {
             />
           </label>
           <label className="flex items-center justify-between gap-3">
-            Vertical zoom
+            {t("roll.verticalZoom")}
             <input
               type="range"
-              aria-label="Piano roll vertical zoom"
+              aria-label={t("roll.verticalZoomLabel")}
               min={6}
               max={24}
               step={1}
@@ -220,14 +222,14 @@ export function PianoRoll({ piece, player }: PanelProps) {
               className="w-28"
             />
           </label>
-          <CheckSetting label="Follow the playhead" checked={follow} onChange={(checked) => change({ follow: checked })} />
-          <CheckSetting label="Show other voices" checked={showOtherVoices} onChange={(checked) => change({ showOtherVoices: checked })} />
-          <CheckSetting label="Colored notes" checked={coloredNotes} onChange={(checked) => change({ coloredNotes: checked })} />
-          <CheckSetting label="Show lyrics" checked={showLyrics} onChange={(checked) => change({ showLyrics: checked })} />
-          <CheckSetting label="Show melody lyrics" checked={showMelodyLyrics} onChange={(checked) => change({ showMelodyLyrics: checked })} />
-          <CheckSetting label="Show chords" checked={showChords} onChange={(checked) => change({ showChords: checked })} />
+          <CheckSetting label={t("roll.follow")} checked={follow} onChange={(checked) => change({ follow: checked })} />
+          <CheckSetting label={t("roll.otherVoices")} checked={showOtherVoices} onChange={(checked) => change({ showOtherVoices: checked })} />
+          <CheckSetting label={t("roll.colored")} checked={coloredNotes} onChange={(checked) => change({ coloredNotes: checked })} />
+          <CheckSetting label={t("roll.lyrics")} checked={showLyrics} onChange={(checked) => change({ showLyrics: checked })} />
+          <CheckSetting label={t("roll.melodyLyrics")} checked={showMelodyLyrics} onChange={(checked) => change({ showMelodyLyrics: checked })} />
+          <CheckSetting label={t("roll.chords")} checked={showChords} onChange={(checked) => change({ showChords: checked })} />
           <CheckSetting
-            label="Show my voice (microphone)"
+            label={t("roll.microphone")}
             checked={microphone}
             onChange={(checked) => {
               setMicrophoneError(null);
@@ -235,10 +237,10 @@ export function PianoRoll({ piece, player }: PanelProps) {
             }}
           />
           <label className="flex items-center justify-between gap-3">
-            Delay {settings.latencyMs} ms
+            {t("roll.delay", { ms: settings.latencyMs })}
             <input
               type="range"
-              aria-label="Voice delay: how late you hear the music"
+              aria-label={t("roll.delayLabel")}
               min={0}
               max={500}
               step={10}
@@ -247,7 +249,7 @@ export function PianoRoll({ piece, player }: PanelProps) {
               className="w-24"
             />
           </label>
-          <p className="text-xs text-zinc-500">Draws the pitch you sing as a line while the music plays. Use headphones, so the mic does not hear the music. Set the delay to how late you hear the music (Bluetooth: often 150–300 ms): the playhead and your line then match what you hear.</p>
+          <p className="text-xs text-zinc-500">{t("roll.microphoneHelp")}</p>
       </PanelHeader>
       {microphoneError && (
         <p role="alert" className="mb-2 text-xs text-red-400">
@@ -267,7 +269,7 @@ export function PianoRoll({ piece, player }: PanelProps) {
           <canvas
             ref={canvas}
             role="img"
-            aria-label="Piano roll of the piece. Click to jump to that time."
+            aria-label={t("roll.canvas")}
             onClick={(e) => seekTo(e.clientX)}
             style={{ position: "sticky", top: 0, left: 0, display: "block", cursor: "pointer" }}
           />
@@ -287,11 +289,11 @@ export function PianoRoll({ piece, player }: PanelProps) {
               </span>
             ))}
             <span className="ml-2 text-zinc-500">
-              {keyLabel(currentKey)}. Notes outside the key are outlined. Darker = lowered step.
+              {t("roll.legend", { key: keyLabel(currentKey, t) })}
             </span>
           </>
         ) : (
-          <span className="text-zinc-500">No key is set. Set one on a bar in Edit to colour the notes by scale degree.</span>
+          <span className="text-zinc-500">{t("roll.noKey")}</span>
         )}
       </div>
         </>

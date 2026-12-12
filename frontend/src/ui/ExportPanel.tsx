@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Piece } from "../api/types";
+import { useT } from "../i18n/I18nProvider";
 import type { Player } from "../audio/player";
 import { usePlayerState } from "../audio/hooks";
 import type { AudioFormat } from "../export/encoders";
@@ -7,6 +8,7 @@ import { downloadFile, PracticeExporter, type ExportedFile } from "../export/pra
 
 /** Download the current mix, or the practice set (a zip of every voice): shown in a popup of the playback bar. */
 export function ExportPanel({ piece, player }: { piece: Piece; player: Player }) {
+  const t = useT();
   const state = usePlayerState(player);
   const exporter = useMemo(() => new PracticeExporter(piece), [piece]);
   const [format, setFormat] = useState<AudioFormat>("mp3");
@@ -36,26 +38,26 @@ export function ExportPanel({ piece, player }: { piece: Piece; player: Player })
           type="button"
           disabled={busy}
           className={button}
-          onClick={() => run("Rendering…", () => exporter.single(state, format))}
+          onClick={() => run(t("export.rendering"), () => exporter.single(state, format))}
         >
-          Current mix
+          {t("export.currentMix")}
         </button>
         <button
           type="button"
           disabled={busy}
           className={button}
           onClick={() =>
-            run("Rendering…", () =>
+            run(t("export.rendering"), () =>
               exporter.zip(format, (done, total, name) =>
-                setStatus(done < total ? `Rendering ${done + 1} of ${total}: ${name}` : "Zipping…"),
+                setStatus(done < total ? t("export.progress", { done: done + 1, total, name }) : t("export.zipping")),
               ),
             )
           }
         >
-          Practice set (zip)
+          {t("export.practiceSet")}
         </button>
         <label className="flex items-center gap-2 text-sm text-zinc-400">
-          Format
+          {t("export.format")}
           <select
             value={format}
             disabled={busy}
@@ -63,17 +65,16 @@ export function ExportPanel({ piece, player }: { piece: Piece; player: Player })
             className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1"
           >
             <option value="mp3">MP3</option>
-            <option value="wav">WAV (large)</option>
+            <option value="wav">{t("export.wav")}</option>
           </select>
         </label>
         <span role="status" className="text-sm text-zinc-400">
           {status}
         </span>
-        {error && <span className="text-sm text-red-400">Export failed: {error}</span>}
+        {error && <span className="text-sm text-red-400">{t("export.failed", { message: error })}</span>}
       </div>
       <p className="text-xs text-zinc-500">
-        "Current mix" uses the mixer, tempo and metronome as set now. The zip ignores them: it always has the tutti
-        plus each voice alone, prominent and left-vs-right, at the notated tempo.
+        {t("export.help")}
       </p>
     </div>
   );

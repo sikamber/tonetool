@@ -1,4 +1,5 @@
 import type { Key } from "../api/types"
+import { english, type Translate } from "../i18n/translate"
 
 /** Tonics offered when choosing a key (flats and sharps spelled the way people write them). */
 export const TONICS = ["C", "C#", "Db", "D", "Eb", "E", "F", "F#", "Gb", "G", "Ab", "A", "Bb", "B"] as const
@@ -19,6 +20,6 @@ export function tonicPitchClass(tonic: string): number {
 }
 
 /** "Bb major", or "no key". */
-export function keyLabel(key: Key | null | undefined): string {
-  return key ? `${key.tonic} ${key.mode}` : "no key"
+export function keyLabel(key: Key | null | undefined, t: Translate = english): string {
+  return key ? `${key.tonic} ${t(key.mode === "minor" ? "key.minor" : "key.major")}` : t("key.none")
 }

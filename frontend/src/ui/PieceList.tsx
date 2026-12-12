@@ -1,4 +1,5 @@
 import type { PieceSummary } from "../api/types";
+import { useT } from "../i18n/I18nProvider";
 
 interface Props {
   pieces: PieceSummary[];
@@ -9,8 +10,9 @@ interface Props {
 }
 
 export function PieceList({ pieces, selectedId, onSelect, compact = false }: Props) {
+  const t = useT();
   if (pieces.length === 0) {
-    return <p className="text-zinc-400">No pieces configured. Add some to tonetool.toml.</p>;
+    return <p className="text-zinc-400">{t("list.empty")}</p>;
   }
   return (
     <ul className={compact ? "grid gap-2" : "mb-8 grid gap-2 sm:grid-cols-2"}>
@@ -33,7 +35,7 @@ export function PieceList({ pieces, selectedId, onSelect, compact = false }: Pro
               <div className="text-xs text-zinc-400">
                 {piece.error
                   ? piece.error
-                  : `${piece.tracks.map((t) => t.label).join(" · ")} — ${piece.section_count} sections`}
+                  : `${piece.tracks.map((track) => track.label).join(" · ")} — ${t("list.sections", { count: piece.section_count })}`}
               </div>
             </button>
           </li>

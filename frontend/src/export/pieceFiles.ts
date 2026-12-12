@@ -1,6 +1,7 @@
 import { unzipSync, zipSync } from "fflate";
 import { api } from "../api/client";
 import type { Piece, PieceSummary } from "../api/types";
+import { english, type Translate } from "../i18n/translate";
 import { MIME } from "./encoders";
 import type { ExportedFile } from "./practiceExporter";
 
@@ -76,12 +77,12 @@ export class PieceFiles {
    * library export is one). Anything else, and any second file for the same id, is left out and
    * named in `problems`. The server decides whether a file really is a piece.
    */
-  static async readUploads(files: readonly File[]): Promise<{ uploads: PieceUpload[]; problems: string[] }> {
+  static async readUploads(files: readonly File[], t: Translate = english): Promise<{ uploads: PieceUpload[]; problems: string[] }> {
     const uploads: PieceUpload[] = [];
     const problems: string[] = [];
     const add = (name: string, file: Blob) => {
       const id = PieceFiles.idFromFileName(name);
-      if (uploads.some((u) => u.id === id)) problems.push(`${name}: another file is already for the piece "${id}"`);
+      if (uploads.some((u) => u.id === id)) problems.push(t("problem.duplicate", { name, id }));
       else uploads.push({ id, name, file });
     };
     for (const file of files) {
@@ -92,16 +93,16 @@ export class PieceFiles {
               /\.json$/i.test(name) && !name.startsWith("__MACOSX/") && !name.endsWith("/") && originalSize <= MAX_FILE_BYTES,
           });
           const names = Object.keys(entries);
-          if (names.length === 0) problems.push(`${file.name}: no piece files (.json) in it`);
-          if (names.length > MAX_ZIP_ENTRIES) problems.push(`${file.name}: more than ${MAX_ZIP_ENTRIES} files`);
+          if (names.length === 0) problems.push(t("problem.emptyZip", { name: file.name }));
+          if (names.length > MAX_ZIP_ENTRIES) problems.push(t("problem.tooManyFiles", { name: file.name, count: MAX_ZIP_ENTRIES }));
           else for (const name of names) add(name, new Blob([entries[name]! as BlobPart], { type: "application/json" }));
         } catch {
-          problems.push(`${file.name}: not a readable zip file`);
+          problems.push(t("problem.badZip", { name: file.name }));
         }
       } else if (/\.json$/i.test(file.name)) {
         add(file.name, file);
       } else {
-        problems.push(`${file.name}: not a piece file (.json) or a zip of them`);
+        problems.push(t("problem.badFile", { name: file.name }));
       }
     }
     return { uploads, problems };

@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { useLogout, usePieces, useSession } from "../api/hooks";
 import type { PieceSummary, SessionStatus } from "../api/types";
+import { LanguageSelect } from "../i18n/LanguageSelect";
+import { useT } from "../i18n/I18nProvider";
 import { LoginPage } from "./LoginPage";
 import { ManagePage } from "./ManagePage";
 import { PieceVoicePicker } from "./PieceVoicePicker";
@@ -8,6 +10,7 @@ import { PlayerPage } from "./PlayerPage";
 import { hrefForRoute, navigate, useRoute } from "./route";
 
 function Shell({ children, session }: { children: ReactNode; session?: SessionStatus }) {
+  const t = useT();
   const logout = useLogout();
   const route = useRoute();
   const link = (page: "player" | "manage") =>
@@ -19,12 +22,12 @@ function Shell({ children, session }: { children: ReactNode; session?: SessionSt
       <header className="mb-6 flex items-center justify-end gap-4">
         {/* the manage page is not offered on the player (it is for the person who looks after the library, at #/manage); there is a way back from it */}
         {session && route.page === "manage" && (
-          <nav className="flex gap-1" aria-label="Pages">
+          <nav className="flex gap-1" aria-label={t("nav.label")}>
             <a href={hrefForRoute({ page: "player", pieceId: null })} className={link("player")}>
-              Player
+              {t("nav.player")}
             </a>
             <a href={hrefForRoute({ page: "manage", pieceId: null })} className={link("manage")} aria-current="page">
-              Manage library
+              {t("nav.manage")}
             </a>
           </nav>
         )}
@@ -37,22 +40,29 @@ function Shell({ children, session }: { children: ReactNode; session?: SessionSt
               onClick={() => logout.mutate()}
               className="rounded-md border border-zinc-700 px-3 py-1.5 hover:bg-zinc-800 disabled:opacity-50"
             >
-              Log out
+              {t("auth.logOut")}
             </button>
           </div>
         )}
       </header>
       )}
       {children}
+      {/* a player with a piece open has the language in its settings popup, and no room for a footer */}
+      {!(route.page === "player" && route.pieceId !== null) && (
+        <footer className="mt-10 flex justify-end">
+          <LanguageSelect />
+        </footer>
+      )}
     </div>
   );
 }
 
 /** Asks who the user is first, and shows the login page instead of the library if need be. */
 export function App() {
+  const t = useT();
   const session = useSession();
-  if (session.isPending) return <Shell><p className="text-zinc-400">Loading…</p></Shell>;
-  if (session.isError) return <Shell><p className="text-red-400">Could not reach the server: {session.error.message}</p></Shell>;
+  if (session.isPending) return <Shell><p className="text-zinc-400">{t("app.loading")}</p></Shell>;
+  if (session.isError) return <Shell><p className="text-red-400">{t("app.serverError", { message: session.error.message })}</p></Shell>;
   if (session.data.auth_required && !session.data.authenticated) return <Shell><LoginPage /></Shell>;
   return (
     <Shell session={session.data}>
@@ -73,6 +83,7 @@ function StartPage({ pieces, onChoose }: { pieces: PieceSummary[]; onChoose: (id
 }
 
 function PlayerRoute({ pieceId }: { pieceId: string | null }) {
+  const t = useT();
   const pieces = usePieces();
   // the voice chosen along with a piece, for the piece to start with (the page is made anew for each piece)
   const [chosenVoice, setChosenVoice] = useState<{ pieceId: string; trackId: string } | null>(null);
@@ -87,8 +98,8 @@ function PlayerRoute({ pieceId }: { pieceId: string | null }) {
 
   return (
     <>
-      {pieces.isPending && <p className="text-zinc-400">Loading pieces…</p>}
-      {pieces.isError && <p className="text-red-400">Could not load pieces: {pieces.error.message}</p>}
+      {pieces.isPending && <p className="text-zinc-400">{t("app.loadingPieces")}</p>}
+      {pieces.isError && <p className="text-red-400">{t("app.piecesError", { message: pieces.error.message })}</p>}
       {/* with a piece open, choosing another piece is in the header of the player; the list is for starting */}
       {pieces.data && !current && <StartPage pieces={pieces.data} onChoose={select} />}
       {pieces.data && current && (
