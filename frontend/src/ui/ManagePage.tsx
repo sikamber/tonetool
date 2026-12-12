@@ -8,6 +8,7 @@ import { downloadFile, type ExportedFile } from "../export/practiceExporter";
 import { PieceDraft } from "../music/pieceDraft";
 import { EditPanel } from "./EditPanel";
 import { buttonClass, FilePicker, PIECE_FILES } from "./FilePicker";
+import { JsonEditor } from "./JsonEditor";
 import { ImportButton } from "./ImportButton";
 import { PieceList } from "./PieceList";
 import { hrefForRoute, navigate } from "./route";
@@ -158,6 +159,7 @@ function PieceEditor({ summary, onDeleted }: { summary: PieceSummary; onDeleted:
 function PieceEditorBody({ piece, summary, onDeleted }: { piece: Piece; summary: PieceSummary; onDeleted: () => void }) {
   const t = useT();
   const [draft, setDraft] = useState(() => PieceDraft.from(piece));
+  const [editingJson, setEditingJson] = useState(false);
   // When the stored piece changes (saved, or its score replaced) the draft starts again from it.
   if (draft.saved !== piece) setDraft(PieceDraft.from(piece));
 
@@ -198,6 +200,9 @@ function PieceEditorBody({ piece, summary, onDeleted }: { piece: Piece; summary:
           >
             {t("manage.exportJson")}
           </button>
+          <button type="button" className={buttonClass} aria-pressed={editingJson} onClick={() => setEditingJson(!editingJson)}>
+            {t("manage.editJson")}
+          </button>
           <FilePicker className={buttonClass} accept=".json" disabled={importFile.isPending} onFiles={(files) => void confirmReplaceFromFile(files)}>
             {importFile.isPending ? t("manage.replacing") : t("manage.replaceJson")}
           </FilePicker>
@@ -228,6 +233,9 @@ function PieceEditorBody({ piece, summary, onDeleted }: { piece: Piece; summary:
             <li key={m}>{m}</li>
           ))}
         </ul>
+      )}
+      {editingJson && (
+        <JsonEditor pieceId={summary.id} piece={piece} unsaved={draft.dirty} onClose={() => setEditingJson(false)} />
       )}
       <EditPanel pieceId={summary.id} draft={draft} onChange={setDraft} />
       {piece.warnings && piece.warnings.length > 0 && (

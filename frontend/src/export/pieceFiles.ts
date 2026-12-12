@@ -108,8 +108,13 @@ export class PieceFiles {
     return { uploads, problems };
   }
 
+  /** A piece as the text of its file: what the export writes and the JSON editor shows. */
+  static text(piece: Piece): string {
+    return `${JSON.stringify(piece, null, 2)}\n`;
+  }
+
   private file(pieceId: string, piece: Piece): ExportedFile {
-    const bytes = new TextEncoder().encode(`${JSON.stringify(piece, null, 2)}\n`);
+    const bytes = new TextEncoder().encode(PieceFiles.text(piece));
     return { name: PieceFiles.fileName(pieceId), bytes, mime: "application/json" };
   }
 }
