@@ -203,6 +203,8 @@ export const en = {
   "audio.offset": "Bar 1 starts at",
   "audio.offsetUnit": "seconds into the recording",
   "audio.offsetHint": "A count-in or silence before the music makes this positive; a negative number delays the recording instead.",
+  "audio.level": "Level",
+  "audio.levelHint": "How loud the recording is when its slider in the mixer is at 100 %: turn it down if it is louder than the voices, up if it is quieter. Used for the file you add, and changed here for the one you have.",
   "audio.speed": "Recorded at",
   "audio.speedHint": "How fast the recording runs compared with the piece's tempo marks: 90 if it is 10 % slower. The piece's tempo then still sets how fast it plays; the recording is stretched to follow.",
   "audio.save": "Save",

@@ -219,20 +219,22 @@ class PieceLibrary:
                 raise KeyError(f"piece {piece_id!r} has no audio")
             return path, self._audio.media_type(audio.filename)
 
-    def set_audio(self, piece_id: str, filename: str, data: bytes) -> Piece:
+    def set_audio(self, piece_id: str, filename: str, data: bytes, gain: float = 1.0) -> Piece:
         """Give a library piece a recording (replacing its present one, which goes to the trash).
 
         The recording is placed at the start of the piece (offset 0) until ``set_audio_settings`` says otherwise.
+        ``gain`` is its level at 100 % in the mixer (``ClientError`` if it is out of range).
         """
         self._audio.check(filename, data)
         with self._lock:
             stored = self._library_entry(piece_id)
             piece = self.get(piece_id)
             name = f"audio-{secrets.token_hex(4)}{self._audio.suffix(filename)}"  # new name each time: caches never serve an old one
+            audio = self._make_audio(filename=name, gain=gain)
             path = stored.path.parent / name
             path.write_bytes(data)
             try:
-                updated = piece.model_copy(update={"audio": PieceAudio(filename=name)})
+                updated = piece.model_copy(update={"audio": audio})
                 self._write(stored.path, updated)
             except BaseException:
                 path.unlink(missing_ok=True)
@@ -240,17 +242,14 @@ class PieceLibrary:
             self._trash_audio(stored, piece)
             return updated
 
-    def set_audio_settings(self, piece_id: str, offset_sec: float, tempo_scale: float | None) -> Piece:
-        """Change where the recording sits on the piece (and the speed it was recorded at, see ``PieceAudio``)."""
+    def set_audio_settings(self, piece_id: str, offset_sec: float, tempo_scale: float | None, gain: float = 1.0) -> Piece:
+        """Change where the recording sits on the piece, the speed it was recorded at and its level (see ``PieceAudio``)."""
         with self._lock:
             stored = self._library_entry(piece_id)
             piece = self.get(piece_id)
             if piece.audio is None:
                 raise Conflict(f"piece {piece_id!r} has no audio")
-            try:
-                audio = PieceAudio(filename=piece.audio.filename, offset_sec=offset_sec, tempo_scale=tempo_scale)
-            except ValidationError as error:
-                raise ClientError("; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())) from error
+            audio = self._make_audio(filename=piece.audio.filename, offset_sec=offset_sec, tempo_scale=tempo_scale, gain=gain)
             updated = piece.model_copy(update={"audio": audio})
             self._write(stored.path, updated)
             return updated
@@ -298,6 +297,14 @@ class PieceLibrary:
             return stored[piece_id]
         except KeyError:
             raise KeyError(f"no piece {piece_id!r}; have {list(stored)}") from None
+
+    @staticmethod
+    def _make_audio(**fields: object) -> PieceAudio:
+        """A ``PieceAudio``; ``ClientError`` saying what is wrong if a value is out of range."""
+        try:
+            return PieceAudio(**fields)  # type: ignore[arg-type]
+        except ValidationError as error:
+            raise ClientError("; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())) from error
 
     @staticmethod
     def _keep_audio_only_if_present(piece: Piece, folder: Path) -> None:

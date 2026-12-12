@@ -579,6 +579,19 @@ def test_the_offset_and_recording_tempo_can_be_set(client: TestClient):
     assert client.put("/api/pieces/Test/audio", json={"offset_sec": 0, "tempo_scale": 0}).status_code == 422
 
 
+def test_the_level_is_set_with_the_upload_and_can_be_changed(client: TestClient):
+    upload(client, score())
+    sent = client.post("/api/pieces/Test/audio", files={"file": ("t.mp3", MP3, "audio/mpeg")}, data={"gain": "0.6"})
+    assert sent.json()["audio"]["gain"] == 0.6
+    changed = client.put("/api/pieces/Test/audio", json={"offset_sec": 1, "gain": 2.5}).json()["audio"]
+    assert (changed["gain"], changed["offset_sec"]) == (2.5, 1)
+    assert add_audio(client).json()["audio"]["gain"] == 1  # a recording sent without one is at 100 %
+    for bad in (-0.1, 4.5):
+        assert client.put("/api/pieces/Test/audio", json={"offset_sec": 0, "gain": bad}).status_code == 422
+    refused = client.post("/api/pieces/Test/audio", files={"file": ("t.mp3", MP3, "audio/mpeg")}, data={"gain": "9"})
+    assert refused.status_code == 422
+
+
 def test_settings_need_a_recording(client: TestClient):
     upload(client, score())
     assert client.put("/api/pieces/Test/audio", json={"offset_sec": 1}).status_code == 409

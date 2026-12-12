@@ -147,6 +147,11 @@ export interface components {
             offset_sec: number;
             /** Tempo Scale */
             tempo_scale?: number | null;
+            /**
+             * Gain
+             * @default 1
+             */
+            gain: number;
         };
         /** Body_import_piece_api_pieces_post */
         Body_import_piece_api_pieces_post: {
@@ -171,6 +176,11 @@ export interface components {
         Body_set_audio_api_pieces__piece_id__audio_post: {
             /** File */
             file: string;
+            /**
+             * Gain
+             * @default 1
+             */
+            gain: number;
         };
         /**
          * ChordMark
@@ -346,6 +356,11 @@ export interface components {
              * @default 0
              */
             offset_sec: number;
+            /**
+             * Gain
+             * @default 1
+             */
+            gain: number;
             /** Tempo Scale */
             tempo_scale?: number | null;
         };

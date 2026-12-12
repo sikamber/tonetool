@@ -83,7 +83,13 @@ export const api = {
       body: JSON.stringify(edits),
     }),
   replaceScore: (id: string, file: File) => request<Piece>(`${piecePath(id)}/score`, withFile(file)),
-  uploadAudio: (id: string, file: File) => request<Piece>(`${piecePath(id)}/audio`, withFile(file)),
+  /** `gain` is the recording's level at 100 % in the mixer (1 leaves it as recorded). */
+  uploadAudio: (id: string, file: File, gain: number) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("gain", String(gain));
+    return request<Piece>(`${piecePath(id)}/audio`, { method: "POST", body: form });
+  },
   saveAudioSettings: (id: string, settings: AudioSettings) =>
     request<Piece>(`${piecePath(id)}/audio`, {
       method: "PUT",

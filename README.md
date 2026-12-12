@@ -181,7 +181,8 @@ the notes are in the file, a piece imported this way has no MusicXML score next 
 
 **A recording** (mp3, m4a, ogg, opus, flac or wav, up to `max_upload_mb`) can be added to a library piece
 under *Recording* on the manage page. It is stored in the piece's folder and plays with the piece, with
-its own volume and mute in the mixer. It is assumed to follow the piece as performed (repeats taken) and
+its own volume and mute in the mixer. Its *Level* (0–400 %, set with the file and kept in the piece) is what
+the mixer's 100 % means for it, to even out a recording that is louder or quieter than the voices. It is assumed to follow the piece as performed (repeats taken) and
 its tempo marks, so one number places it: how many seconds into the recording the first bar begins. When
 the tempo is changed in the player the recording follows, with its pitch kept (it is stretched by
 [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch), a WebAssembly audio
@@ -191,7 +192,7 @@ in percent) says by how much. It is not in the downloads yet. A piece file does 
 
 The API behind it: `POST /api/pieces` (upload a score), `POST /api/pieces/json` (a piece file and its
 `id`), `PUT /api/pieces/{id}` (edit), `POST /api/pieces/{id}/score` (replace score), `GET`, `POST`
-(upload), `PUT` (offset and tempo) and `DELETE` on `/api/pieces/{id}/audio`, `DELETE
+(upload), `PUT` (offset, level and tempo) and `DELETE` on `/api/pieces/{id}/audio`, `DELETE
 /api/pieces/{id}`. Without a `[auth]` section there is no login, so keep the server on localhost (its
 default) and do not expose it.
 

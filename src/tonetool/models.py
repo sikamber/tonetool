@@ -19,6 +19,7 @@ from typing import Any, Self
 from pydantic import BaseModel, Field, model_validator
 
 SCHEMA_VERSION = 13
+MAX_AUDIO_GAIN = 4.0  # the most a recording may be turned up (400 %)
 MAX_AUDIO_OFFSET = 3600.0  # seconds: a bound on how far a recording may be shifted, to catch typos
 
 
@@ -325,6 +326,9 @@ class PieceAudio(BaseModel):
     # How far into the recording the first bar of the piece begins: a count-in or a silence before it
     # makes this positive; a recording that starts after the piece would (rare) makes it negative.
     offset_sec: float = Field(default=0.0, ge=-MAX_AUDIO_OFFSET, le=MAX_AUDIO_OFFSET)
+    # The level the recording is played at when its slider in the mixer is at 100 %: 1 leaves it as
+    # recorded, 0.5 halves it. For a recording that is much louder or quieter than the synthesized voices.
+    gain: float = Field(default=1.0, ge=0, le=MAX_AUDIO_GAIN)
     # The speed the recording runs at relative to the piece's tempo marks: None (or 1) means that it
     # matches them, 0.9 that it is 10 % slower. Playback stretches the recording by it (and by the tempo
     # the person plays the piece at), keeping the pitch.

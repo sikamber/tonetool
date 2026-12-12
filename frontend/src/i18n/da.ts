@@ -199,6 +199,8 @@ export const da: Record<MessageKey, Message> = {
   "audio.offset": "Takt 1 begynder",
   "audio.offsetUnit": "sekunder inde i optagelsen",
   "audio.offsetHint": "En indtælling eller stilhed før musikken gør tallet positivt; et negativt tal forsinker i stedet optagelsen.",
+  "audio.level": "Niveau",
+  "audio.levelHint": "Hvor højt optagelsen lyder, når dens skyder i mixeren står på 100 %: skru ned, hvis den er højere end stemmerne, op, hvis den er svagere. Bruges til den fil, du tilføjer, og ændres her for den, du har.",
   "audio.speed": "Optaget i",
   "audio.speedHint": "Hvor hurtigt optagelsen går i forhold til stykkets tempoangivelser: 90, hvis den er 10 % langsommere. Stykkets tempo bestemmer stadig, hvor hurtigt det spilles; optagelsen strækkes, så den følger med.",
   "audio.save": "Gem",

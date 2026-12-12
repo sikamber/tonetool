@@ -213,9 +213,11 @@ export class Player {
   updatePiece(piece: Piece): void {
     const placementChanged =
       piece.audio?.offset_sec !== this.piece.audio?.offset_sec || piece.audio?.tempo_scale !== this.piece.audio?.tempo_scale;
-    this.followRecording(piece);
     const sameMusic = piece.sections === this.piece.sections && piece.measures === this.piece.measures;
+    const gainChanged = piece.audio?.gain !== this.piece.audio?.gain;
     this.piece = piece;
+    this.followRecording(piece);
+    if (gainChanged && this.state.recording) this.applyRecordingLevel(this.state.recording); // the level at 100 % moved: no need to restart
     if (sameMusic) {
       // moved against the music while it plays: carry on from the same place
       if (placementChanged && this.state.status === "playing") this.begin(this.position);
@@ -336,9 +338,12 @@ export class Player {
     this.recording?.start(this.ctx.currentTime + lead, position, this.piece.audio?.offset_sec ?? 0, this.recordingSpeed);
   }
 
-  /** The recording is not one of the voices (their gain is balanced against each other), so the total volume reaches it here. */
+  /**
+   * The recording's own level is its slider times the `gain` it was saved with (its level at 100 %). It is not
+   * one of the voices (their gain is balanced against each other), so the total volume reaches it here.
+   */
   private applyRecordingLevel(state: RecordingState, masterVolume = this.state.masterVolume): void {
-    this.recording?.setLevel(state.muted ? 0 : state.volume * masterVolume);
+    this.recording?.setLevel(state.muted ? 0 : state.volume * (this.piece.audio?.gain ?? 1) * masterVolume);
   }
 
   private halt(status: PlayerStatus): void {

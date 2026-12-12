@@ -48,6 +48,7 @@ class AudioSettings(BaseModel):
 
     offset_sec: float
     tempo_scale: float | None = None
+    gain: float = 1.0
 
 
 class SessionStatus(BaseModel):
@@ -208,17 +209,17 @@ def create_app(config: ServerConfig | Path) -> FastAPI:
         return FileResponse(path, media_type=media_type, headers={"Cache-Control": "private, no-cache"})
 
     @pieces.post("/api/pieces/{piece_id}/audio")
-    async def set_audio(piece_id: str, file: UploadFile = File(...)) -> Piece:
+    async def set_audio(piece_id: str, file: UploadFile = File(...), gain: float = Form(1.0)) -> Piece:
         data = await read_upload(file)
         try:
-            return await run_in_threadpool(library.set_audio, piece_id, file.filename or "", data)
+            return await run_in_threadpool(library.set_audio, piece_id, file.filename or "", data, gain)
         except (KeyError, Conflict, ClientError, OSError) as error:
             raise failure(error, piece_id) from error
 
     @pieces.put("/api/pieces/{piece_id}/audio")
     def set_audio_settings(piece_id: str, settings: AudioSettings) -> Piece:
         try:
-            return library.set_audio_settings(piece_id, settings.offset_sec, settings.tempo_scale)
+            return library.set_audio_settings(piece_id, settings.offset_sec, settings.tempo_scale, settings.gain)
         except (KeyError, Conflict, ClientError, OSError) as error:
             raise failure(error, piece_id) from error
 

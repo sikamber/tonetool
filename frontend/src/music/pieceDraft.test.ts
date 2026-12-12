@@ -212,7 +212,7 @@ describe("PieceDraft", () => {
   it("keeps its changes when only the recording of the stored piece changed", () => {
     const stored = piece();
     const draft = PieceDraft.from(stored).setTitle("x");
-    const audio = { filename: "audio-1.mp3", offset_sec: 1, tempo_scale: null };
+    const audio = { filename: "audio-1.mp3", offset_sec: 1, gain: 1, tempo_scale: null };
     const followed = draft.followStored({ ...stored, audio });
     expect(followed.piece.title).toBe("x");
     expect(followed.piece.audio).toEqual(audio);

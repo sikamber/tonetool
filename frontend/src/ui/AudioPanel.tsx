@@ -6,7 +6,12 @@ import { useT } from "../i18n/I18nProvider";
 import { AUDIO_FILES, buttonClass, FilePicker } from "./FilePicker";
 
 /** The recording's speed as a percentage of the piece's tempo marks: whole numbers plainly, otherwise two decimals at most. */
+const MAX_LEVEL_PERCENT = 400; // as the server's MAX_AUDIO_GAIN
+
 const showPercent = (scale: number | null | undefined): string => String(Math.round((scale ?? 1) * 10000) / 100);
+
+/** A level as a percentage, as people write it. */
+const showLevel = (gain: number | undefined): string => String(Math.round((gain ?? 1) * 10000) / 100);
 
 /** Seconds as people write them: at most three decimals, no trailing zeros. */
 const show = (seconds: number): string => String(Math.round(seconds * 1000) / 1000);
@@ -21,6 +26,7 @@ export function AudioPanel({ pieceId, piece, editable }: { pieceId: string; piec
   const changes = useRecordingChanges(pieceId);
   const audio = piece.audio ?? null;
   const [text, setText] = useState(show(audio?.offset_sec ?? 0));
+  const [levelText, setLevelText] = useState(showLevel(audio?.gain));
   const [speedText, setSpeedText] = useState(showPercent(audio?.tempo_scale));
   const [file, setFile] = useState(audio?.filename ?? null);
   // another recording (or none) starts again from its offset
@@ -28,14 +34,17 @@ export function AudioPanel({ pieceId, piece, editable }: { pieceId: string; piec
     setFile(audio?.filename ?? null);
     setText(show(audio?.offset_sec ?? 0));
     setSpeedText(showPercent(audio?.tempo_scale));
+    setLevelText(showLevel(audio?.gain));
   }
+  const level = Number(levelText.trim());
+  const levelValid = levelText.trim() !== "" && Number.isFinite(level) && level >= 0 && level <= MAX_LEVEL_PERCENT;
   const parsed = Number(text.trim());
   const valid = text.trim() !== "" && Number.isFinite(parsed);
   const percent = Number(speedText.trim());
   const speedValid = speedText.trim() !== "" && Number.isFinite(percent) && percent > 0 && percent <= 1000;
   const tempoScale = percent === 100 ? null : percent / 100; // 100 % is the same as not saying
   const changed =
-    audio !== null && valid && speedValid && (parsed !== audio.offset_sec || tempoScale !== (audio.tempo_scale === 1 ? null : (audio.tempo_scale ?? null)));
+    audio !== null && valid && speedValid && levelValid && (level / 100 !== audio.gain || parsed !== audio.offset_sec || tempoScale !== (audio.tempo_scale === 1 ? null : (audio.tempo_scale ?? null)));
   const busy = changes.upload.isPending || changes.settings.isPending || changes.remove.isPending;
   const errors = [changes.upload.error, changes.settings.error, changes.remove.error].flatMap((e) =>
     e instanceof ApiError ? e.messages : e ? [e.message] : [],
@@ -47,7 +56,24 @@ export function AudioPanel({ pieceId, piece, editable }: { pieceId: string; piec
       {!editable && <p className="text-xs text-zinc-500">{t("audio.linked")}</p>}
       {editable && (
         <div className="flex flex-wrap items-center gap-3">
-          <FilePicker className={buttonClass} accept={AUDIO_FILES} disabled={busy} onFiles={([picked]) => changes.upload.mutate(picked!)}>
+          <label className="flex items-center gap-2 text-sm text-zinc-300" title={t("audio.levelHint")}>
+            {t("audio.level")}
+            <input
+              type="text"
+              inputMode="decimal"
+              value={levelText}
+              aria-invalid={!levelValid}
+              onChange={(e) => setLevelText(e.target.value)}
+              className="w-20 rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm aria-[invalid=true]:border-red-400"
+            />
+            <span className="text-xs text-zinc-400">%</span>
+          </label>
+          <FilePicker
+            className={buttonClass}
+            accept={AUDIO_FILES}
+            disabled={busy || !levelValid}
+            onFiles={([picked]) => changes.upload.mutate({ file: picked!, gain: level / 100 })}
+          >
             {changes.upload.isPending ? t("audio.uploading") : audio ? t("audio.replace") : t("audio.add")}
           </FilePicker>
           {audio && (
@@ -80,7 +106,7 @@ export function AudioPanel({ pieceId, piece, editable }: { pieceId: string; piec
                 type="button"
                 className={buttonClass}
                 disabled={busy || !changed}
-                onClick={() => changes.settings.mutate({ offset_sec: parsed, tempo_scale: tempoScale })}
+                onClick={() => changes.settings.mutate({ offset_sec: parsed, tempo_scale: tempoScale, gain: level / 100 })}
               >
                 {t("audio.save")}
               </button>

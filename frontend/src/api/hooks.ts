@@ -69,7 +69,7 @@ export function useRecordingChanges(id: string) {
   const queryClient = useQueryClient();
   const onSuccess = (piece: Piece) => queryClient.setQueryData(["pieces", id], piece);
   return {
-    upload: useMutation({ mutationFn: (file: File) => api.uploadAudio(id, file), onSuccess }),
+    upload: useMutation({ mutationFn: ({ file, gain }: { file: File; gain: number }) => api.uploadAudio(id, file, gain), onSuccess }),
     settings: useMutation({ mutationFn: (settings: AudioSettings) => api.saveAudioSettings(id, settings), onSuccess }),
     remove: useMutation({ mutationFn: () => api.removeAudio(id), onSuccess }),
   };
