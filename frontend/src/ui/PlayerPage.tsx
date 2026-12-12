@@ -10,6 +10,7 @@ import { PLAYBACK_PANELS } from "./panels";
 import { PageSettings, useShownPanels } from "./PageSettings";
 import { PieceHeader } from "./PieceHeader";
 import { TransportBar } from "./TransportBar";
+import { voiceMemory } from "./voiceMemory";
 
 interface Props {
   summary: PieceSummary;
@@ -17,16 +18,14 @@ interface Props {
   pieces: readonly PieceSummary[];
   /** Go to another piece, with this voice in focus. */
   onSelect: (id: string, trackId: string | null) => void;
-  /** The voice to start with (chosen along with this piece), else the first. */
-  initialVoice: string | null;
 }
 
-export function PlayerPage({ summary, pieces, onSelect, initialVoice }: Props) {
+export function PlayerPage({ summary, pieces, onSelect }: Props) {
   const t = useT();
   const piece = usePiece(summary.id);
   if (piece.isPending) return <p className="text-zinc-400">{t("app.loading")}</p>;
   if (piece.isError) return <p className="text-red-400">{t("app.pieceError", { message: piece.error.message })}</p>;
-  return <PieceView piece={piece.data} {...{ summary, pieces, onSelect, initialVoice }} />;
+  return <PieceView piece={piece.data} {...{ summary, pieces, onSelect }} />;
 }
 
 /**
@@ -53,13 +52,17 @@ function MixFollowsVoice({ piece, player }: { piece: Piece; player: Player }) {
   return null;
 }
 
-function PieceView({ piece, summary, pieces, onSelect, initialVoice }: Props & { piece: Piece }) {
+function PieceView({ piece, summary, pieces, onSelect }: Props & { piece: Piece }) {
   const player = usePlayer(piece, summary.id);
   const [shown, changeShown] = useShownPanels();
   if (!player) return null;
 
   return (
-    <FocusVoiceProvider key={summary.id} initial={initialVoice}>
+    <FocusVoiceProvider
+      key={summary.id}
+      initial={voiceMemory.recall(summary.id, piece.tracks)}
+      onChosen={(trackId) => voiceMemory.remember(summary.id, trackId)}
+    >
       <MixFollowsVoice piece={piece} player={player} />
       <TransportBar piece={piece} player={player} />
       <main className="space-y-6 pb-20">

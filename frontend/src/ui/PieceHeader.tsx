@@ -5,6 +5,7 @@ import { useFocusVoice } from "./focusVoice";
 import { PieceList } from "./PieceList";
 import { Popup } from "./Popup";
 import { voiceNamed } from "./voiceMatch";
+import { voiceMemory } from "./voiceMemory";
 
 const chooser =
   "group flex max-w-full items-baseline gap-2 rounded-md py-1 pl-1 pr-2 text-left hover:bg-zinc-900 aria-expanded:bg-zinc-900";
@@ -20,7 +21,8 @@ function Chevron() {
 /**
  * The top of the player page: the title of the piece and the voice in focus, each with a chevron of its own
  * that opens a list to choose another. Choosing a voice changes it at once. Choosing another piece goes to
- * it, with the voice of the same name if it has one (Alto stays Alto) and otherwise its first voice. (The
+ * it, with the voice it last had; one not sung before gets the voice of the same name if it has one (Alto
+ * stays Alto) and otherwise its first voice. (The
  * lyrics are the voice's, and the piano roll shows its notes in colour and the others' in grey.)
  */
 export function PieceHeader({
@@ -48,7 +50,7 @@ export function PieceHeader({
     setOpen(null);
     if (pieceId === selectedId) return;
     const target = pieces.find((p) => p.id === pieceId);
-    onSelect(pieceId, target ? voiceNamed(target.tracks, voice?.label) : null);
+    onSelect(pieceId, target ? (voiceMemory.recall(pieceId, target.tracks) ?? voiceNamed(target.tracks, voice?.label)) : null);
   };
 
   return (

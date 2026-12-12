@@ -98,7 +98,7 @@ reordering one does not touch the page): the sections, the lyrics and the piano 
 Panels do not depend on one another: they get only the piece and the player, and share nothing but the
 voice in focus (`useFocusVoice`), which defaults to the first voice, so any of them works on its own.
 
-The top of the page is the piece's title and the **voice in focus**, each with a chevron that opens a list to choose another. Choosing a voice changes it at once; choosing another piece goes to it, with the voice of the same name if it has one (Alto stays Alto), else its first voice. The lyrics are the focused voice's, and
+The top of the page is the piece's title and the **voice in focus**, each with a chevron that opens a list to choose another. Choosing a voice changes it at once; choosing another piece goes to it, with the voice last chosen for it (remembered in the browser), or, the first time, the voice of the same name if it has one (Alto stays Alto), else its first voice. The lyrics are the focused voice's, and
 the piano roll shows its notes in colour and the other voices' in grey. The **lyrics** show the whole
 current section (with the sung syllable highlighted, and scrolled to the sung line; the box is as tall as the
 tallest section of the voice, up to a limit, so it does not change size between sections); click any

@@ -8,6 +8,7 @@ import { ManagePage } from "./ManagePage";
 import { PieceVoicePicker } from "./PieceVoicePicker";
 import { PlayerPage } from "./PlayerPage";
 import { hrefForRoute, navigate, useRoute } from "./route";
+import { voiceMemory } from "./voiceMemory";
 
 function Shell({ children, session }: { children: ReactNode; session?: SessionStatus }) {
   const t = useT();
@@ -85,10 +86,9 @@ function StartPage({ pieces, onChoose }: { pieces: PieceSummary[]; onChoose: (id
 function PlayerRoute({ pieceId }: { pieceId: string | null }) {
   const t = useT();
   const pieces = usePieces();
-  // the voice chosen along with a piece, for the piece to start with (the page is made anew for each piece)
-  const [chosenVoice, setChosenVoice] = useState<{ pieceId: string; trackId: string } | null>(null);
+  // a voice chosen along with a piece is what the piece starts with (the page is made anew for each piece)
   const select = (id: string, trackId: string | null = null) => {
-    setChosenVoice(trackId === null ? null : { pieceId: id, trackId });
+    if (trackId !== null) voiceMemory.remember(id, trackId);
     navigate({ page: "player", pieceId: id });
   };
 
@@ -108,7 +108,6 @@ function PlayerRoute({ pieceId }: { pieceId: string | null }) {
           summary={current}
           pieces={pieces.data}
           onSelect={select}
-          initialVoice={chosenVoice?.pieceId === current.id ? chosenVoice.trackId : null}
         />
       )}
     </>
