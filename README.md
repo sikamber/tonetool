@@ -182,10 +182,12 @@ the notes are in the file, a piece imported this way has no MusicXML score next 
 **A recording** (mp3, m4a, ogg, opus, flac or wav, up to `max_upload_mb`) can be added to a library piece
 under *Recording* on the manage page. It is stored in the piece's folder and plays with the piece, with
 its own volume and mute in the mixer. It is assumed to follow the piece as performed (repeats taken) and
-its tempo marks, so one number places it: how many seconds into the recording the first bar begins. It
-only sounds at the notated tempo (it is not time-stretched) and is not in the downloads yet. A piece file
-does not carry the recording. `PieceAudio.tempo_scale` is kept for the recording's own speed relative to
-the piece's tempo marks, and is not used yet.
+its tempo marks, so one number places it: how many seconds into the recording the first bar begins. When
+the tempo is changed in the player the recording follows, with its pitch kept (it is stretched by
+[Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch), a WebAssembly audio
+worklet, loaded in the background; if that fails the recording is silent at other tempos). If the
+recording itself runs faster or slower than the tempo marks, `PieceAudio.tempo_scale` (set as *Recorded at*,
+in percent) says by how much. It is not in the downloads yet. A piece file does not carry the recording.
 
 The API behind it: `POST /api/pieces` (upload a score), `POST /api/pieces/json` (a piece file and its
 `id`), `PUT /api/pieces/{id}` (edit), `POST /api/pieces/{id}/score` (replace score), `GET`, `POST`

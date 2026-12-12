@@ -9,9 +9,11 @@ import { defaultVoices, VoiceChannel, type VoiceSettings } from "./voiceChannel"
 
 export type PlayerStatus = "stopped" | "playing" | "paused";
 
-/** The piece's recording, if it has one: whether it is ready to play, and its own level. */
+/** The piece's recording, if it has one: whether it is ready to play (and to be stretched), and its own level. */
 export interface RecordingState {
   status: RecordingStatus;
+  /** Whether it can play at another speed than its own (the notated tempo, unless the recording says it differs). */
+  stretcher: RecordingStatus;
   volume: number; // 0..1
   muted: boolean;
 }
@@ -25,7 +27,7 @@ export interface PlayerState {
   voices: readonly VoiceSettings[];
   /** The person's own total volume, 0 to 1, on top of the balance between the voices. */
   masterVolume: number;
-  /** The recording that plays with the piece; null if it has none. It sounds at the notated tempo only. */
+  /** The recording that plays with the piece, which follows its tempo; null if it has none. */
   recording: RecordingState | null;
 }
 
@@ -196,7 +198,7 @@ export class Player {
     const position = this.position;
     const ratio = this.state.tempoScale / scale; // timeline times are proportional to 1/scale
     this.timeline = new TimelineBuilder(this.piece, scale).build();
-    this.resumeAt = position * ratio; // (a begin() below leaves the recording out: it only fits the notated tempo)
+    this.resumeAt = position * ratio; // (a begin() below starts the recording again at its new speed)
     this.state = { ...this.state, tempoScale: scale };
     if (wasPlaying) this.begin(this.resumeAt);
     this.emit({});
@@ -209,13 +211,14 @@ export class Player {
    * Changes to anything else (title, labels) need no rebuild and do not interrupt playback.
    */
   updatePiece(piece: Piece): void {
-    const offsetChanged = piece.audio?.offset_sec !== this.piece.audio?.offset_sec;
+    const placementChanged =
+      piece.audio?.offset_sec !== this.piece.audio?.offset_sec || piece.audio?.tempo_scale !== this.piece.audio?.tempo_scale;
     this.followRecording(piece);
     const sameMusic = piece.sections === this.piece.sections && piece.measures === this.piece.measures;
     this.piece = piece;
     if (sameMusic) {
       // moved against the music while it plays: carry on from the same place
-      if (offsetChanged && this.state.status === "playing") this.begin(this.position);
+      if (placementChanged && this.state.status === "playing") this.begin(this.position);
       return;
     }
     this.timeline = new TimelineBuilder(piece, this.state.tempoScale).build();
@@ -287,16 +290,19 @@ export class Player {
     this.recording?.stop();
   }
 
-  /** Whether the recording sounds: it is loaded, and the tempo is the notated one (it cannot be stretched). */
-  private get recordingSounds(): boolean {
-    return this.recording?.ready === true && this.state.tempoScale === 1;
+  /**
+   * How many seconds of the recording go by in a second of playback. The piece at tempo scale s takes 1/s of
+   * the time the tempo marks say, and a recording that runs at `tempo_scale` f of the marks (see `PieceAudio`)
+   * takes 1/f; so its speed is s / f.
+   */
+  private get recordingSpeed(): number {
+    const speed = this.state.tempoScale / (this.piece.audio?.tempo_scale ?? 1);
+    return Math.abs(speed - 1) < 1e-9 ? 1 : speed;
   }
 
   /** Start the recording to match the playback that started at `startedAtPosition` (see `begin`). */
   private startRecording(): void {
-    if (this.recording && this.recordingSounds) {
-      this.recording.start(this.startedAtContext, this.startedAtPosition, this.piece.audio?.offset_sec ?? 0);
-    }
+    this.recording?.start(this.startedAtContext, this.startedAtPosition, this.piece.audio?.offset_sec ?? 0, this.recordingSpeed);
   }
 
   /** Make the recording the piece's current one: load it if the piece has a new file, drop it if it has none. */
@@ -313,22 +319,21 @@ export class Player {
     const previous = this.state.recording;
     const recording = new Recording(this.ctx, this.ctx.destination, audioUrl(this.pieceId, file), () => {
       if (this.recording !== recording) return;
-      this.emit({ recording: { ...this.state.recording!, status: recording.status } });
+      this.emit({ recording: { ...this.state.recording!, status: recording.status, stretcher: recording.stretcher } });
       // loaded while playing: join in at the position playback has reached
-      if (recording.ready && this.state.status === "playing") this.joinRecording();
+      if (this.state.status === "playing" && !recording.started) this.joinRecording();
     });
     this.recording = recording;
-    const state: RecordingState = { status: "loading", volume: previous?.volume ?? 1, muted: previous?.muted ?? false };
+    const state: RecordingState = { status: "loading", stretcher: "loading", volume: previous?.volume ?? 1, muted: previous?.muted ?? false };
     this.applyRecordingLevel(state);
     this.emit({ recording: state });
   }
 
   /** Start the recording at the current position, for when it was not ready as playback began. */
   private joinRecording(): void {
-    if (!this.recording || !this.recordingSounds) return;
     const lead = START_LEAD_SEC;
     const position = this.startedAtPosition + (this.ctx.currentTime - this.startedAtContext) + lead;
-    this.recording.start(this.ctx.currentTime + lead, position, this.piece.audio?.offset_sec ?? 0);
+    this.recording?.start(this.ctx.currentTime + lead, position, this.piece.audio?.offset_sec ?? 0, this.recordingSpeed);
   }
 
   /** The recording is not one of the voices (their gain is balanced against each other), so the total volume reaches it here. */

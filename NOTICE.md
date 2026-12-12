@@ -10,3 +10,6 @@ The app serves instrument samples that it downloads at build time (`npm run samp
 The files are used as they are, unmodified.
 
 The samples are played with [smplr](https://github.com/danigb/smplr) (MIT).
+
+The recording of a piece is slowed down or sped up with [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch)
+(MIT), through its npm package `signalsmith-stretch`, which is bundled into the frontend.

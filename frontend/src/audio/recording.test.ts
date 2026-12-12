@@ -20,4 +20,12 @@ describe("placeRecording", () => {
     expect(placeRecording(98, 2, 100)).toBeNull();
     expect(placeRecording(99, 0, 100)).toEqual({ delay: 0, from: 99 });
   });
+
+  it("counts playback time in recording seconds at another speed", () => {
+    expect(placeRecording(10, 2, 100, 0.5)).toEqual({ delay: 0, from: 7 });
+    expect(placeRecording(10, 0, 100, 2)).toEqual({ delay: 0, from: 20 });
+    expect(placeRecording(0, -1, 100, 0.5)).toEqual({ delay: 2, from: 0 }); // 1 s of recording takes 2 s at half speed
+    expect(placeRecording(1, -1, 100, 0.5)).toEqual({ delay: 1, from: 0 });
+    expect(placeRecording(60, 0, 100, 2)).toBeNull();
+  });
 });

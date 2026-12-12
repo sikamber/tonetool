@@ -326,7 +326,8 @@ class PieceAudio(BaseModel):
     # makes this positive; a recording that starts after the piece would (rare) makes it negative.
     offset_sec: float = Field(default=0.0, ge=-MAX_AUDIO_OFFSET, le=MAX_AUDIO_OFFSET)
     # The speed the recording runs at relative to the piece's tempo marks: None (or 1) means that it
-    # matches them, 0.9 that it is 10 % slower. Not used yet: playback assumes that it matches.
+    # matches them, 0.9 that it is 10 % slower. Playback stretches the recording by it (and by the tempo
+    # the person plays the piece at), keeping the pitch.
     tempo_scale: float | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")

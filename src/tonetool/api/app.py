@@ -20,9 +20,11 @@ from .library import PieceLibrary, PieceSummary
 SESSION_COOKIE = "tonetool_session"
 
 # Only this site's own files (the instrument samples are served from here too); inline styles stay
-# allowed because the UI sets some at run time.
+# allowed because the UI sets some at run time. The recording is slowed down by a WebAssembly audio
+# worklet that its library loads from a blob: URL, which is what the script-src entry is for.
 CONTENT_SECURITY_POLICY = (
-    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+    "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; img-src 'self' data:; "
+    "style-src 'self' 'unsafe-inline'; "
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 )
 # The samples are big and never change under the same name (see frontend/samples.json).

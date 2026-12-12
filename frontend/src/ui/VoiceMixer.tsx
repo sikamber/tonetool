@@ -27,6 +27,7 @@ const SHORTCUTS: readonly MixKind[] = ["solo", "prominent", "stereo", "even", "m
 export function VoiceMixer({ piece, player }: { piece: Piece; player: Player }) {
   const t = useT();
   const { voices, masterVolume, recording, tempoScale } = usePlayerState(player);
+  const stretched = Math.abs(tempoScale / (piece.audio?.tempo_scale ?? 1) - 1) > 1e-9; // the recording is not at its own speed
   const labels = new Map(piece.tracks.map((t) => [t.id, t.label]));
   const { focus } = useFocusVoice(piece);
   const focusLabel = labels.get(focus) ?? focus;
@@ -143,9 +144,9 @@ export function VoiceMixer({ piece, player }: { piece: Piece; player: Player }) 
               />
             </label>
             <span className="col-span-2 text-xs text-zinc-400 sm:col-span-1" role="status">
-              {recording.status === "loading" && t("mixer.recordingLoading")}
+              {(recording.status === "loading" || (recording.status === "ready" && recording.stretcher === "loading" && stretched)) && t("mixer.recordingLoading")}
               {recording.status === "failed" && <span className="text-red-400">{t("mixer.recordingFailed")}</span>}
-              {recording.status === "ready" && tempoScale !== 1 && t("mixer.recordingTempo")}
+              {recording.status === "ready" && recording.stretcher === "failed" && stretched && <span className="text-amber-300/80">{t("mixer.recordingTempo")}</span>}
             </span>
             <button
               type="button"
