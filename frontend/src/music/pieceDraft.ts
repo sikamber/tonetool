@@ -73,6 +73,17 @@ export class PieceDraft {
     return PieceDraft.from(this.saved);
   }
 
+  /**
+   * The draft after the stored piece changed to `stored` without anything the draft edits changing (its
+   * recording was added, replaced or removed, which is saved on its own): the changes made so far are kept.
+   * Anything else that changed starts the draft again from `stored`.
+   */
+  followStored(stored: Piece): PieceDraft {
+    if (stored === this.saved) return this;
+    const same = (Object.keys(stored) as (keyof Piece)[]).every((key) => key === "audio" || stored[key] === this.saved[key]);
+    return same ? new PieceDraft(stored, { ...this.piece, audio: stored.audio }) : PieceDraft.from(stored);
+  }
+
   /** The same draft, now based on `saved` (what the server answered when the draft was saved). */
   savedAs(saved: Piece): PieceDraft {
     return PieceDraft.from(saved);

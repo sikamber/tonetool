@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ImportOutcome, PieceUpload } from "../export/pieceFiles";
 import { api, ApiError } from "./client";
-import type { Piece, PieceEdits, SessionStatus } from "./types";
+import type { AudioSettings, Piece, PieceEdits, SessionStatus } from "./types";
 
 export const usePieces = () => useQuery({ queryKey: ["pieces"], queryFn: api.listPieces });
 
@@ -62,6 +62,17 @@ export function useReplaceScore(id: string) {
       return refresh();
     },
   });
+}
+
+/** Changes to a piece's recording: each gives back the piece as it is then. */
+export function useRecordingChanges(id: string) {
+  const queryClient = useQueryClient();
+  const onSuccess = (piece: Piece) => queryClient.setQueryData(["pieces", id], piece);
+  return {
+    upload: useMutation({ mutationFn: (file: File) => api.uploadAudio(id, file), onSuccess }),
+    settings: useMutation({ mutationFn: (settings: AudioSettings) => api.saveAudioSettings(id, settings), onSuccess }),
+    remove: useMutation({ mutationFn: () => api.removeAudio(id), onSuccess }),
+  };
 }
 
 export function useDeletePiece(id: string) {

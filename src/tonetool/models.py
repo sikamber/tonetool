@@ -18,7 +18,8 @@ from typing import Any, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
+MAX_AUDIO_OFFSET = 3600.0  # seconds: a bound on how far a recording may be shifted, to catch typos
 
 
 class Mode(StrEnum):
@@ -313,6 +314,29 @@ class Section(BaseModel):
         return ", ".join(segment.describe(measures) for segment in self.segments)
 
 
+class PieceAudio(BaseModel):
+    """A recording that plays with the piece, kept as a file next to ``piece.json``.
+
+    The recording is assumed to follow the piece as performed (repeats taken) and its tempo marks, so it
+    is placed on the piece's timeline by one ``offset_sec`` only.
+    """
+
+    filename: str  # a plain file name in the piece's folder
+    # How far into the recording the first bar of the piece begins: a count-in or a silence before it
+    # makes this positive; a recording that starts after the piece would (rare) makes it negative.
+    offset_sec: float = Field(default=0.0, ge=-MAX_AUDIO_OFFSET, le=MAX_AUDIO_OFFSET)
+    # The speed the recording runs at relative to the piece's tempo marks: None (or 1) means that it
+    # matches them, 0.9 that it is 10 % slower. Not used yet: playback assumes that it matches.
+    tempo_scale: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _plain_filename(self) -> Self:
+        """The file lives in the piece's folder: no folders in the name."""
+        if not self.filename or self.filename != Path(self.filename).name or self.filename.startswith("."):
+            raise ValueError(f"audio file name {self.filename!r} must be a plain file name")
+        return self
+
+
 class Piece(BaseModel):
     schema_version: int = SCHEMA_VERSION
     title: str
@@ -324,6 +348,7 @@ class Piece(BaseModel):
     tracks: list[Track]
     sections: list[Section]  # in performance order; they define the playback order
     warnings: list[str] = Field(default_factory=list)
+    audio: PieceAudio | None = None  # a recording to play with it (see ``PieceAudio``)
 
     @model_validator(mode="after")
     def _check_consistency(self) -> Self:
@@ -481,6 +506,8 @@ class Piece(BaseModel):
             version = data["schema_version"]
         if version == 11:  # 12 added an optional swing: nothing to convert
             version = data["schema_version"] = 12
+        if version == 12:  # 13 added an optional audio recording: nothing to convert
+            version = data["schema_version"] = 13
         if version != SCHEMA_VERSION:
             raise ValueError(
                 f"piece has schema version {version}, this version reads "

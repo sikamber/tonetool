@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -442,7 +443,7 @@ def test_an_older_schema_version_is_converted(client: TestClient, imported: dict
     old["measures"] = [{k: v for k, v in m.items() if k not in ("key", "melody")} for m in imported["measures"]]
     assert put_file(client, "Old", piece_file(old)).status_code == 200
     saved = client.get("/api/pieces/Old").json()
-    assert saved["schema_version"] == 12
+    assert saved["schema_version"] == 13
     assert marks(saved, "key")[0] == {"tonic": "G", "mode": "major"}  # the piece's key went to its first section, then its first bar
 
 
@@ -536,4 +537,96 @@ def test_a_piece_from_schema_11_loads_as_straight(imported: dict):
 
     old = {**imported, "schema_version": 11, "measures": [{k: v for k, v in m.items() if k != "swing"} for m in imported["measures"]]}
     piece = Piece.from_json(json.dumps(old))
-    assert piece.schema_version == 12 and [s.amount for s in piece.measure_swings()] == [0.5] * 6
+    assert piece.schema_version == 13 and [s.amount for s in piece.measure_swings()] == [0.5] * 6
+
+
+# -- the recording ------------------------------------------------------------------------------
+
+MP3 = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\x00" * 64
+
+
+def add_audio(client: TestClient, piece_id: str = "Test", data: bytes = MP3, name: str = "take.mp3"):
+    return client.post(f"/api/pieces/{piece_id}/audio", files={"file": (name, data, "audio/mpeg")})
+
+
+def test_a_recording_is_stored_beside_the_piece_and_served_back(client: TestClient, library: Path):
+    upload(client, score())
+    piece = add_audio(client).json()
+    assert piece["audio"]["offset_sec"] == 0 and piece["audio"]["tempo_scale"] is None
+    stored = library / "Test" / piece["audio"]["filename"]
+    assert stored.read_bytes() == MP3 and piece["audio"]["filename"].endswith(".mp3")
+    response = client.get("/api/pieces/Test/audio")
+    assert (response.status_code, response.content, response.headers["content-type"]) == (200, MP3, "audio/mpeg")
+    assert "no-cache" in response.headers["cache-control"]
+    assert client.get("/api/pieces/Test").json()["audio"] == piece["audio"]
+
+
+def test_a_new_recording_replaces_the_old_one_and_moves_it_to_the_trash(client: TestClient, library: Path):
+    upload(client, score())
+    first = add_audio(client).json()["audio"]["filename"]
+    client.put("/api/pieces/Test/audio", json={"offset_sec": 1.5, "tempo_scale": None})
+    second = add_audio(client, data=MP3 + b"more").json()["audio"]
+    assert second["filename"] != first and second["offset_sec"] == 0
+    assert not (library / "Test" / first).exists() and len(list((library / ".trash").iterdir())) == 1
+
+
+def test_the_offset_and_recording_tempo_can_be_set(client: TestClient):
+    upload(client, score())
+    add_audio(client)
+    audio = client.put("/api/pieces/Test/audio", json={"offset_sec": -0.25, "tempo_scale": 0.9}).json()["audio"]
+    assert (audio["offset_sec"], audio["tempo_scale"]) == (-0.25, 0.9)
+    assert client.put("/api/pieces/Test/audio", json={"offset_sec": 99999}).status_code == 422
+    assert client.put("/api/pieces/Test/audio", json={"offset_sec": 0, "tempo_scale": 0}).status_code == 422
+
+
+def test_settings_need_a_recording(client: TestClient):
+    upload(client, score())
+    assert client.put("/api/pieces/Test/audio", json={"offset_sec": 1}).status_code == 409
+    assert client.get("/api/pieces/Test/audio").status_code == 404
+
+
+def test_removing_a_recording(client: TestClient, library: Path):
+    upload(client, score())
+    name = add_audio(client).json()["audio"]["filename"]
+    assert client.delete("/api/pieces/Test/audio").json()["audio"] is None
+    assert not (library / "Test" / name).exists()
+    assert client.get("/api/pieces/Test/audio").status_code == 404
+
+
+@pytest.mark.parametrize("name, data", [("take.txt", MP3), ("take.mp3", b"just some text"), ("take.wav", MP3)])
+def test_a_file_that_is_not_audio_is_refused(client: TestClient, name: str, data: bytes):
+    upload(client, score())
+    assert add_audio(client, name=name, data=data).status_code == 422
+
+
+def test_editing_the_piece_keeps_its_recording(client: TestClient):
+    upload(client, score())
+    audio = add_audio(client).json()["audio"]
+    piece = client.get("/api/pieces/Test").json()
+    saved = client.put("/api/pieces/Test", json={**edits_of(piece), "title": "Renamed"}).json()
+    assert saved["audio"] == audio
+    replaced = client.post("/api/pieces/Test/score", files={"file": ("new.musicxml", score(), "application/xml")}).json()
+    assert replaced["audio"] == audio
+
+
+def test_a_piece_file_keeps_the_recording_only_if_it_is_there(client: TestClient):
+    upload(client, score())
+    audio = add_audio(client).json()["audio"]
+    piece = client.get("/api/pieces/Test").json()
+    send = lambda id, body: client.post("/api/pieces/json", files={"file": ("p.json", json.dumps(body).encode())}, data={"id": id})
+    assert send("Test", piece).status_code == 200
+    assert client.get("/api/pieces/Test").json()["audio"] == audio
+    assert send("Other", piece).status_code == 200  # a new piece: the file is not in the file
+    assert client.get("/api/pieces/Other").json()["audio"] is None
+    stray = {**piece, "audio": {"filename": "gone.mp3"}}
+    send("Test", stray)
+    assert client.get("/api/pieces/Test").json()["audio"] is None
+
+
+def test_a_recording_cannot_name_a_file_outside_the_folder():
+    from pydantic import ValidationError
+    from tonetool.models import PieceAudio
+
+    for name in ("../x.mp3", "a/b.mp3", ".hidden", ""):
+        with pytest.raises(ValidationError):
+            PieceAudio(filename=name)

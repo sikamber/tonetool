@@ -53,7 +53,7 @@ function MixFollowsVoice({ piece, player }: { piece: Piece; player: Player }) {
 }
 
 function PieceView({ piece, summary, pieces, onSelect, initialVoice }: Props & { piece: Piece }) {
-  const player = usePlayer(piece);
+  const player = usePlayer(piece, summary.id);
   if (!player) return null;
 
   return (

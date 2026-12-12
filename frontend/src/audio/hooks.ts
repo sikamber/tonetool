@@ -11,14 +11,14 @@ import { Player, type PlayerState } from "./player";
  * is safe), kept in step with `piece` as it is edited: only a change to the sections or the notes
  * rebuilds the timeline, so typing a title does not stop the music.
  */
-export function usePlayer(piece: Piece): Player | null {
+export function usePlayer(piece: Piece, pieceId: string): Player | null {
   const [player, setPlayer] = useState<Player | null>(null);
   const first = useRef(piece);
   useEffect(() => {
-    const created = new Player(first.current);
+    const created = new Player(first.current, pieceId);
     setPlayer(created);
     return () => created.dispose();
-  }, []);
+  }, [pieceId]);
   useEffect(() => {
     player?.updatePiece(piece);
   }, [player, piece]);

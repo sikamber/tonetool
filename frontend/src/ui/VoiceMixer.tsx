@@ -26,7 +26,7 @@ const SHORTCUTS: readonly MixKind[] = ["solo", "prominent", "stereo", "even", "m
  */
 export function VoiceMixer({ piece, player }: { piece: Piece; player: Player }) {
   const t = useT();
-  const { voices, masterVolume } = usePlayerState(player);
+  const { voices, masterVolume, recording, tempoScale } = usePlayerState(player);
   const labels = new Map(piece.tracks.map((t) => [t.id, t.label]));
   const { focus } = useFocusVoice(piece);
   const focusLabel = labels.get(focus) ?? focus;
@@ -126,6 +126,39 @@ export function VoiceMixer({ piece, player }: { piece: Piece; player: Player }) 
             </li>
           );
         })}
+        {recording && (
+          <li className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 p-3 sm:grid-cols-[8rem_1fr_1fr_4rem]">
+            <span className="font-medium">{t("mixer.recording")}</span>
+            <label className="col-span-2 flex min-w-0 items-center gap-2 text-xs text-zinc-400 sm:col-span-1">
+              <span className="w-7 shrink-0">{t("mixer.vol")}</span>
+              <input
+                type="range"
+                aria-label={t("mixer.recordingVolume")}
+                min={0}
+                max={1}
+                step={0.01}
+                value={recording.volume}
+                onChange={(e) => player.setRecording({ volume: Number(e.target.value) })}
+                className="min-w-0 flex-1"
+              />
+            </label>
+            <span className="col-span-2 text-xs text-zinc-400 sm:col-span-1" role="status">
+              {recording.status === "loading" && t("mixer.recordingLoading")}
+              {recording.status === "failed" && <span className="text-red-400">{t("mixer.recordingFailed")}</span>}
+              {recording.status === "ready" && tempoScale !== 1 && t("mixer.recordingTempo")}
+            </span>
+            <button
+              type="button"
+              aria-pressed={recording.muted}
+              onClick={() => player.setRecording({ muted: !recording.muted })}
+              className={`col-start-2 row-start-1 justify-self-end rounded-md border px-2 py-1 text-sm sm:col-start-auto sm:row-start-auto sm:justify-self-auto ${
+                recording.muted ? "border-red-400 bg-red-400/15 text-red-200" : "border-zinc-700 hover:bg-zinc-800"
+              }`}
+            >
+              {t("mixer.mute")}
+            </button>
+          </li>
+        )}
       </ul>
     </>
   );

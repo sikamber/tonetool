@@ -6,6 +6,7 @@ import type { Piece, PieceSummary } from "../api/types";
 import { PieceFiles, type ImportOutcome } from "../export/pieceFiles";
 import { downloadFile, type ExportedFile } from "../export/practiceExporter";
 import { PieceDraft } from "../music/pieceDraft";
+import { AudioPanel } from "./AudioPanel";
 import { EditPanel } from "./EditPanel";
 import { buttonClass, FilePicker, PIECE_FILES } from "./FilePicker";
 import { JsonEditor } from "./JsonEditor";
@@ -160,8 +161,8 @@ function PieceEditorBody({ piece, summary, onDeleted }: { piece: Piece; summary:
   const t = useT();
   const [draft, setDraft] = useState(() => PieceDraft.from(piece));
   const [editingJson, setEditingJson] = useState(false);
-  // When the stored piece changes (saved, or its score replaced) the draft starts again from it.
-  if (draft.saved !== piece) setDraft(PieceDraft.from(piece));
+  // When the stored piece changes (saved, or its score replaced) the draft starts again from it, unless only its recording changed.
+  if (draft.saved !== piece) setDraft(draft.followStored(piece));
 
   const replace = useReplaceScore(summary.id);
   const importFile = useImportPieceFiles();
@@ -237,6 +238,7 @@ function PieceEditorBody({ piece, summary, onDeleted }: { piece: Piece; summary:
       {editingJson && (
         <JsonEditor pieceId={summary.id} piece={piece} unsaved={draft.dirty} onClose={() => setEditingJson(false)} />
       )}
+      <AudioPanel pieceId={summary.id} piece={piece} editable={summary.origin === "library"} />
       <EditPanel pieceId={summary.id} draft={draft} onChange={setDraft} />
       {piece.warnings && piece.warnings.length > 0 && (
         <ul className="text-xs text-amber-300/80">

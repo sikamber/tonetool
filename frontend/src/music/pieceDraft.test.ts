@@ -208,6 +208,18 @@ describe("PieceDraft", () => {
     expect(rebased.dirty).toBe(false);
     expect(rebased.revert().piece.title).toBe("x");
   });
+
+  it("keeps its changes when only the recording of the stored piece changed", () => {
+    const stored = piece();
+    const draft = PieceDraft.from(stored).setTitle("x");
+    const audio = { filename: "audio-1.mp3", offset_sec: 1, tempo_scale: null };
+    const followed = draft.followStored({ ...stored, audio });
+    expect(followed.piece.title).toBe("x");
+    expect(followed.piece.audio).toEqual(audio);
+    expect(followed.dirty).toBe(true);
+    expect(followed.revert().piece.audio).toEqual(audio);
+    expect(draft.followStored({ ...stored, title: "other" }).piece.title).toBe("other"); // anything else starts again
+  });
 });
 
 describe("errorMessages", () => {

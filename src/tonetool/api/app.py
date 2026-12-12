@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -40,6 +41,13 @@ class PieceFileResult(BaseModel):
     created: bool  # False: it replaced a piece that was already there
 
 
+class AudioSettings(BaseModel):
+    """Where a piece's recording sits on the piece (see ``PieceAudio``)."""
+
+    offset_sec: float
+    tempo_scale: float | None = None
+
+
 class SessionStatus(BaseModel):
     """Whether a login is needed, and whether this browser has one."""
 
@@ -65,7 +73,8 @@ def create_app(config: ServerConfig | Path) -> FastAPI:
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         if request.url.path.startswith("/api"):
-            response.headers["Cache-Control"] = "no-store"
+            # a recording sets its own (it is big, and is named anew whenever it changes)
+            response.headers.setdefault("Cache-Control", "no-store")
         elif request.url.path.startswith("/samples/") and response.status_code == 200:
             response.headers["Cache-Control"] = SAMPLES_CACHE_CONTROL
         return response
@@ -185,6 +194,37 @@ def create_app(config: ServerConfig | Path) -> FastAPI:
         try:
             return await run_in_threadpool(library.replace_score, piece_id, file.filename or "", data)
         except (KeyError, Conflict, ClientError, OSError) as error:
+            raise failure(error, piece_id) from error
+
+    @pieces.get("/api/pieces/{piece_id}/audio")
+    def get_audio(piece_id: str) -> FileResponse:
+        try:
+            path, media_type = library.audio_file(piece_id)
+        except KeyError as error:
+            raise failure(error) from error
+        # no-cache: the browser may keep it, but asks (with the ETag) whether it is still the one
+        return FileResponse(path, media_type=media_type, headers={"Cache-Control": "private, no-cache"})
+
+    @pieces.post("/api/pieces/{piece_id}/audio")
+    async def set_audio(piece_id: str, file: UploadFile = File(...)) -> Piece:
+        data = await read_upload(file)
+        try:
+            return await run_in_threadpool(library.set_audio, piece_id, file.filename or "", data)
+        except (KeyError, Conflict, ClientError, OSError) as error:
+            raise failure(error, piece_id) from error
+
+    @pieces.put("/api/pieces/{piece_id}/audio")
+    def set_audio_settings(piece_id: str, settings: AudioSettings) -> Piece:
+        try:
+            return library.set_audio_settings(piece_id, settings.offset_sec, settings.tempo_scale)
+        except (KeyError, Conflict, ClientError, OSError) as error:
+            raise failure(error, piece_id) from error
+
+    @pieces.delete("/api/pieces/{piece_id}/audio")
+    def remove_audio(piece_id: str) -> Piece:
+        try:
+            return library.remove_audio(piece_id)
+        except (KeyError, Conflict, OSError) as error:
             raise failure(error, piece_id) from error
 
     @pieces.delete("/api/pieces/{piece_id}", status_code=204)

@@ -1,4 +1,4 @@
-import type { Piece, PieceEdits, PieceFileResult, PieceSummary, SessionStatus } from "./types";
+import type { AudioSettings, Piece, PieceEdits, PieceFileResult, PieceSummary, SessionStatus } from "./types";
 
 /** An error response from the server, with its message(s) flattened to readable strings. */
 export class ApiError extends Error {
@@ -47,6 +47,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 const piecePath = (id: string) => `/api/pieces/${encodeURIComponent(id)}`;
 
+/** Where a piece's recording is served; `file` (its name, new whenever the recording is replaced) keeps a browser from reusing an old one. */
+export const audioUrl = (id: string, file: string): string => `${piecePath(id)}/audio?v=${encodeURIComponent(file)}`;
+
 const withFile = (file: File): RequestInit => {
   const form = new FormData();
   form.append("file", file);
@@ -80,5 +83,13 @@ export const api = {
       body: JSON.stringify(edits),
     }),
   replaceScore: (id: string, file: File) => request<Piece>(`${piecePath(id)}/score`, withFile(file)),
+  uploadAudio: (id: string, file: File) => request<Piece>(`${piecePath(id)}/audio`, withFile(file)),
+  saveAudioSettings: (id: string, settings: AudioSettings) =>
+    request<Piece>(`${piecePath(id)}/audio`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    }),
+  removeAudio: (id: string) => request<Piece>(`${piecePath(id)}/audio`, { method: "DELETE" }),
   deletePiece: (id: string) => request<void>(piecePath(id), { method: "DELETE" }),
 };

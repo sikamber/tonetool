@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 
 export const SCORE_FILES = ".musicxml,.xml,.mxl";
+export const AUDIO_FILES = ".mp3,.m4a,.ogg,.opus,.flac,.wav";
 export const PIECE_FILES = ".json,.zip";
 
 /** A button that opens the file dialog (for scores unless `accept` says otherwise) and hands over the chosen files. */

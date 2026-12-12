@@ -1,11 +1,20 @@
+import { audioUrl } from "../api/client";
 import type { Piece } from "../api/types";
 import { PlaybackCursor } from "../music/cursor";
 import { Timeline, TimelineBuilder, type ScheduledNote } from "../music/timeline";
 import { Metronome } from "./metronome";
 import { masterGain } from "./mixes";
+import { Recording, type RecordingStatus } from "./recording";
 import { defaultVoices, VoiceChannel, type VoiceSettings } from "./voiceChannel";
 
 export type PlayerStatus = "stopped" | "playing" | "paused";
+
+/** The piece's recording, if it has one: whether it is ready to play, and its own level. */
+export interface RecordingState {
+  status: RecordingStatus;
+  volume: number; // 0..1
+  muted: boolean;
+}
 
 /** Everything the UI renders from. A new object is created on every change. */
 export interface PlayerState {
@@ -16,6 +25,8 @@ export interface PlayerState {
   voices: readonly VoiceSettings[];
   /** The person's own total volume, 0 to 1, on top of the balance between the voices. */
   masterVolume: number;
+  /** The recording that plays with the piece; null if it has none. It sounds at the notated tempo only. */
+  recording: RecordingState | null;
 }
 
 const TICK_MS = 25;
@@ -39,6 +50,8 @@ export class Player {
   private readonly master: GainNode;
   private readonly channels = new Map<string, VoiceChannel>();
   private readonly metronome: Metronome;
+  private recording: Recording | null = null;
+  private recordingFile: string | null = null; // the file `recording` was made from
   private timeline: Timeline;
   private state: PlayerState;
   private readonly listeners = new Set<() => void>();
@@ -50,7 +63,11 @@ export class Player {
   private startedAtPosition = 0; // timeline position at the moment of the last start
   private startedAtContext = 0; // AudioContext time of that moment
 
-  constructor(private piece: Piece) {
+  /** `pieceId` is where the piece's recording is fetched from. */
+  constructor(
+    private piece: Piece,
+    private readonly pieceId: string,
+  ) {
     this.timeline = new TimelineBuilder(piece).build();
     // Headroom: voices add up, so scale the sum by 1/sqrt(n). No compressor: its behaviour
     // differs between browsers.
@@ -60,8 +77,9 @@ export class Player {
 
     const voices = defaultVoices(piece);
     for (const voice of voices) this.channels.set(voice.trackId, new VoiceChannel(this.ctx, voice, this.master));
-    this.state = { status: "stopped", tempoScale: 1, metronome: false, voices, masterVolume: 1 };
+    this.state = { status: "stopped", tempoScale: 1, metronome: false, voices, masterVolume: 1, recording: null };
     this.updateMaster(voices, 1, true);
+    this.followRecording(piece);
   }
 
   // --- state for the UI -------------------------------------------------------------------
@@ -147,6 +165,7 @@ export class Player {
   setMasterVolume(volume: number): void {
     const masterVolume = clamp(volume, 0, 1);
     this.updateMaster(this.state.voices, masterVolume);
+    if (this.state.recording) this.applyRecordingLevel(this.state.recording, masterVolume);
     this.emit({ masterVolume });
   }
 
@@ -156,6 +175,15 @@ export class Player {
     const now = this.ctx.currentTime;
     if (immediate) this.master.gain.setValueAtTime(gain, now);
     else this.master.gain.setTargetAtTime(gain, now, MASTER_SMOOTHING);
+  }
+
+  /** Change the level of the recording (volume 0 to 1, or muted). */
+  setRecording(change: Partial<Pick<RecordingState, "volume" | "muted">>): void {
+    const current = this.state.recording;
+    if (!current) return;
+    const recording = { ...current, ...change, volume: clamp(change.volume ?? current.volume, 0, 1) };
+    this.applyRecordingLevel(recording);
+    this.emit({ recording });
   }
 
   setMetronome(on: boolean): void {
@@ -168,7 +196,7 @@ export class Player {
     const position = this.position;
     const ratio = this.state.tempoScale / scale; // timeline times are proportional to 1/scale
     this.timeline = new TimelineBuilder(this.piece, scale).build();
-    this.resumeAt = position * ratio;
+    this.resumeAt = position * ratio; // (a begin() below leaves the recording out: it only fits the notated tempo)
     this.state = { ...this.state, tempoScale: scale };
     if (wasPlaying) this.begin(this.resumeAt);
     this.emit({});
@@ -181,9 +209,15 @@ export class Player {
    * Changes to anything else (title, labels) need no rebuild and do not interrupt playback.
    */
   updatePiece(piece: Piece): void {
+    const offsetChanged = piece.audio?.offset_sec !== this.piece.audio?.offset_sec;
+    this.followRecording(piece);
     const sameMusic = piece.sections === this.piece.sections && piece.measures === this.piece.measures;
     this.piece = piece;
-    if (sameMusic) return;
+    if (sameMusic) {
+      // moved against the music while it plays: carry on from the same place
+      if (offsetChanged && this.state.status === "playing") this.begin(this.position);
+      return;
+    }
     this.timeline = new TimelineBuilder(piece, this.state.tempoScale).build();
     this.stop();
   }
@@ -193,6 +227,7 @@ export class Player {
     this.listeners.clear();
     for (const channel of this.channels.values()) channel.disconnect();
     this.metronome.disconnect();
+    this.recording?.dispose();
     void this.ctx.close();
   }
 
@@ -207,6 +242,7 @@ export class Player {
     this.nextBeat = this.timeline.beats.findIndex((b) => b.startSec >= position - 1e-6);
     if (this.nextBeat < 0) this.nextBeat = this.timeline.beats.length;
     for (const note of this.cursor.takeHeld()) this.schedule(note);
+    this.startRecording();
     this.timer = setInterval(() => this.tick(), TICK_MS);
     this.emit({ status: "playing" });
     this.tick();
@@ -248,6 +284,56 @@ export class Player {
     this.cursor = null;
     for (const channel of this.channels.values()) channel.restart();
     this.metronome.stop();
+    this.recording?.stop();
+  }
+
+  /** Whether the recording sounds: it is loaded, and the tempo is the notated one (it cannot be stretched). */
+  private get recordingSounds(): boolean {
+    return this.recording?.ready === true && this.state.tempoScale === 1;
+  }
+
+  /** Start the recording to match the playback that started at `startedAtPosition` (see `begin`). */
+  private startRecording(): void {
+    if (this.recording && this.recordingSounds) {
+      this.recording.start(this.startedAtContext, this.startedAtPosition, this.piece.audio?.offset_sec ?? 0);
+    }
+  }
+
+  /** Make the recording the piece's current one: load it if the piece has a new file, drop it if it has none. */
+  private followRecording(piece: Piece): void {
+    const file = piece.audio?.filename ?? null;
+    if (file === this.recordingFile) return;
+    this.recordingFile = file;
+    this.recording?.dispose();
+    this.recording = null;
+    if (file === null) {
+      this.emit({ recording: null });
+      return;
+    }
+    const previous = this.state.recording;
+    const recording = new Recording(this.ctx, this.ctx.destination, audioUrl(this.pieceId, file), () => {
+      if (this.recording !== recording) return;
+      this.emit({ recording: { ...this.state.recording!, status: recording.status } });
+      // loaded while playing: join in at the position playback has reached
+      if (recording.ready && this.state.status === "playing") this.joinRecording();
+    });
+    this.recording = recording;
+    const state: RecordingState = { status: "loading", volume: previous?.volume ?? 1, muted: previous?.muted ?? false };
+    this.applyRecordingLevel(state);
+    this.emit({ recording: state });
+  }
+
+  /** Start the recording at the current position, for when it was not ready as playback began. */
+  private joinRecording(): void {
+    if (!this.recording || !this.recordingSounds) return;
+    const lead = START_LEAD_SEC;
+    const position = this.startedAtPosition + (this.ctx.currentTime - this.startedAtContext) + lead;
+    this.recording.start(this.ctx.currentTime + lead, position, this.piece.audio?.offset_sec ?? 0);
+  }
+
+  /** The recording is not one of the voices (their gain is balanced against each other), so the total volume reaches it here. */
+  private applyRecordingLevel(state: RecordingState, masterVolume = this.state.masterVolume): void {
+    this.recording?.setLevel(state.muted ? 0 : state.volume * masterVolume);
   }
 
   private halt(status: PlayerStatus): void {

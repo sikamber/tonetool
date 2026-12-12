@@ -120,3 +120,46 @@ class ScoreValidator:
             return etree.fromstring(document, hardened_parser())
         except etree.XMLSyntaxError as error:
             raise ClientError(f"the file is not valid XML: {error}") from error
+
+
+class AudioValidator:
+    """Checks that an uploaded recording is an audio file of a kind browsers play, by its name and its first bytes.
+
+    This is a sanity check against the wrong file, not a decoder: the browser decodes it, and says if it cannot.
+    """
+
+    # suffix -> the media type it is served as
+    TYPES = {
+        ".mp3": "audio/mpeg",
+        ".m4a": "audio/mp4",
+        ".ogg": "audio/ogg",
+        ".opus": "audio/ogg",
+        ".flac": "audio/flac",
+        ".wav": "audio/wav",
+    }
+
+    def suffix(self, filename: str) -> str:
+        """The lower-case suffix of ``filename``; ``ClientError`` unless it is one we accept."""
+        suffix = Path(filename).suffix.lower()
+        if suffix not in self.TYPES:
+            raise ClientError(f"expected an audio file ({', '.join(self.TYPES)}), got {Path(filename).name!r}")
+        return suffix
+
+    def media_type(self, filename: str) -> str:
+        """The media type to serve a stored recording as."""
+        return self.TYPES.get(Path(filename).suffix.lower(), "application/octet-stream")
+
+    def check(self, filename: str, data: bytes) -> None:
+        """Raise ``ClientError`` unless ``data`` looks like the audio its file name says."""
+        suffix = self.suffix(filename)
+        head = data[:12]
+        looks_right = {
+            ".mp3": head.startswith(b"ID3") or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0),
+            ".m4a": head[4:8] == b"ftyp",
+            ".ogg": head.startswith(b"OggS"),
+            ".opus": head.startswith(b"OggS"),
+            ".flac": head.startswith(b"fLaC"),
+            ".wav": head.startswith(b"RIFF") and head[8:12] == b"WAVE",
+        }[suffix]
+        if not looks_right:
+            raise ClientError(f"this file does not look like {suffix} audio")

@@ -16,4 +16,6 @@ export type SessionStatus = Schemas["SessionStatus"];
 export type Key = Schemas["Key"];
 export type Mode = Schemas["Mode"];
 export type Swing = Schemas["Swing"];
+export type AudioSettings = Schemas["AudioSettings"];
+export type PieceAudio = Schemas["PieceAudio"];
 export type PieceFileResult = Schemas["PieceFileResult"];

@@ -34,7 +34,7 @@ def test_a_schema_9_piece_loads_without_chords(import_score):
     for measure in data["measures"]:
         del measure["chords"]
     loaded = Piece.from_json(json.dumps(data))
-    assert loaded.schema_version == 12 and chords(loaded) == [[], [], [], []]
+    assert loaded.schema_version == 13 and chords(loaded) == [[], [], [], []]
 
 
 def test_chord_symbols_are_not_notes(import_score):

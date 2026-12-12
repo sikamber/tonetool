@@ -114,10 +114,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pieces/{piece_id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Audio */
+        get: operations["get_audio_api_pieces__piece_id__audio_get"];
+        /** Set Audio Settings */
+        put: operations["set_audio_settings_api_pieces__piece_id__audio_put"];
+        /** Set Audio */
+        post: operations["set_audio_api_pieces__piece_id__audio_post"];
+        /** Remove Audio */
+        delete: operations["remove_audio_api_pieces__piece_id__audio_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AudioSettings
+         * @description Where a piece's recording sits on the piece (see ``PieceAudio``).
+         */
+        AudioSettings: {
+            /** Offset Sec */
+            offset_sec: number;
+            /** Tempo Scale */
+            tempo_scale?: number | null;
+        };
         /** Body_import_piece_api_pieces_post */
         Body_import_piece_api_pieces_post: {
             /** File */
@@ -134,6 +164,11 @@ export interface components {
         };
         /** Body_replace_score_api_pieces__piece_id__score_post */
         Body_replace_score_api_pieces__piece_id__score_post: {
+            /** File */
+            file: string;
+        };
+        /** Body_set_audio_api_pieces__piece_id__audio_post */
+        Body_set_audio_api_pieces__piece_id__audio_post: {
             /** File */
             file: string;
         };
@@ -277,7 +312,7 @@ export interface components {
         Piece: {
             /**
              * Schema Version
-             * @default 12
+             * @default 13
              */
             schema_version: number;
             /** Title */
@@ -294,6 +329,25 @@ export interface components {
             sections: components["schemas"]["Section"][];
             /** Warnings */
             warnings?: string[];
+            audio?: components["schemas"]["PieceAudio"] | null;
+        };
+        /**
+         * PieceAudio
+         * @description A recording that plays with the piece, kept as a file next to ``piece.json``.
+         *
+         *     The recording is assumed to follow the piece as performed (repeats taken) and its tempo marks, so it
+         *     is placed on the piece's timeline by one ``offset_sec`` only.
+         */
+        PieceAudio: {
+            /** Filename */
+            filename: string;
+            /**
+             * Offset Sec
+             * @default 0
+             */
+            offset_sec: number;
+            /** Tempo Scale */
+            tempo_scale?: number | null;
         };
         /**
          * PieceEdits
@@ -778,6 +832,138 @@ export interface operations {
                 "multipart/form-data": components["schemas"]["Body_replace_score_api_pieces__piece_id__score_post"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Piece"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_audio_api_pieces__piece_id__audio_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                piece_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_audio_settings_api_pieces__piece_id__audio_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                piece_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudioSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Piece"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_audio_api_pieces__piece_id__audio_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                piece_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_set_audio_api_pieces__piece_id__audio_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Piece"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_audio_api_pieces__piece_id__audio_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                piece_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

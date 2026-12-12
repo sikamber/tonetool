@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import shutil
 import tempfile
 import threading
@@ -16,11 +17,11 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from ..importer import MUSICXML_SUFFIXES, ScoreImporter
-from ..models import Piece, Section, VoiceKind
+from ..models import Piece, PieceAudio, Section, VoiceKind
 from .config import ServerConfig
 from .editor import PieceEditor, PieceEdits
 from .errors import ClientError, Conflict
-from .uploads import ScoreValidator
+from .uploads import AudioValidator, ScoreValidator
 
 Origin = Literal["library", "linked"]
 
@@ -72,6 +73,7 @@ class PieceLibrary:
         """Remember the config; pieces are looked up on demand so new imports show up at once."""
         self._config = config
         self._validator = ScoreValidator(config.max_unpacked_mb)
+        self._audio = AudioValidator()
         self._cache: dict[str, tuple[float, Piece]] = {}
         self._lock = threading.RLock()
 
@@ -147,8 +149,10 @@ class PieceLibrary:
         with self._lock:
             stored = self._stored().get(piece_id)
             if stored is not None:
+                self._keep_audio_only_if_present(piece, stored.path.parent)
                 self._write(stored.path, piece)
                 return False
+            piece.audio = None  # the recording is not in the file: a new piece has none
             library = self._config.library
             if library is None:
                 raise Conflict("this server has no library folder: set `library = ...` in the config")
@@ -185,6 +189,7 @@ class PieceLibrary:
                     f"this piece has {len(old.measures)} and {len(old.tracks)}; import it as a new piece instead"
                 )
             new.title = old.title
+            new.audio = old.audio
             if any(m.key for m in old.measures):
                 for before, after in zip(old.measures, new.measures):
                     after.key = before.key
@@ -201,6 +206,66 @@ class PieceLibrary:
                 (folder / name).write_bytes(data)
             self._write(stored.path, new)
             return new
+
+    # -- the recording --------------------------------------------------------------------------
+
+    def audio_file(self, piece_id: str) -> tuple[Path, str]:
+        """The recording of a piece and the media type to serve it as. KeyError if there is none."""
+        with self._lock:
+            stored = self._entry(piece_id)
+            audio = self.get(piece_id).audio
+            path = stored.path.parent / audio.filename if audio else None
+            if path is None or not path.is_file():
+                raise KeyError(f"piece {piece_id!r} has no audio")
+            return path, self._audio.media_type(audio.filename)
+
+    def set_audio(self, piece_id: str, filename: str, data: bytes) -> Piece:
+        """Give a library piece a recording (replacing its present one, which goes to the trash).
+
+        The recording is placed at the start of the piece (offset 0) until ``set_audio_settings`` says otherwise.
+        """
+        self._audio.check(filename, data)
+        with self._lock:
+            stored = self._library_entry(piece_id)
+            piece = self.get(piece_id)
+            name = f"audio-{secrets.token_hex(4)}{self._audio.suffix(filename)}"  # new name each time: caches never serve an old one
+            path = stored.path.parent / name
+            path.write_bytes(data)
+            try:
+                updated = piece.model_copy(update={"audio": PieceAudio(filename=name)})
+                self._write(stored.path, updated)
+            except BaseException:
+                path.unlink(missing_ok=True)
+                raise
+            self._trash_audio(stored, piece)
+            return updated
+
+    def set_audio_settings(self, piece_id: str, offset_sec: float, tempo_scale: float | None) -> Piece:
+        """Change where the recording sits on the piece (and the speed it was recorded at, see ``PieceAudio``)."""
+        with self._lock:
+            stored = self._library_entry(piece_id)
+            piece = self.get(piece_id)
+            if piece.audio is None:
+                raise Conflict(f"piece {piece_id!r} has no audio")
+            try:
+                audio = PieceAudio(filename=piece.audio.filename, offset_sec=offset_sec, tempo_scale=tempo_scale)
+            except ValidationError as error:
+                raise ClientError("; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())) from error
+            updated = piece.model_copy(update={"audio": audio})
+            self._write(stored.path, updated)
+            return updated
+
+    def remove_audio(self, piece_id: str) -> Piece:
+        """Take the recording off a library piece (its file goes to the trash)."""
+        with self._lock:
+            stored = self._library_entry(piece_id)
+            piece = self.get(piece_id)
+            if piece.audio is None:
+                return piece
+            updated = piece.model_copy(update={"audio": None})
+            self._write(stored.path, updated)
+            self._trash_audio(stored, piece)
+            return updated
 
     def delete(self, piece_id: str) -> None:
         """Move a library piece (its folder) to ``<library>/.trash``. Linked pieces cannot be deleted."""
@@ -233,6 +298,26 @@ class PieceLibrary:
             return stored[piece_id]
         except KeyError:
             raise KeyError(f"no piece {piece_id!r}; have {list(stored)}") from None
+
+    @staticmethod
+    def _keep_audio_only_if_present(piece: Piece, folder: Path) -> None:
+        """A piece file does not carry the recording: its ``audio`` stays only if the file is in ``folder`` already."""
+        if piece.audio is not None and not (folder / piece.audio.filename).is_file():
+            piece.audio = None
+
+    def _library_entry(self, piece_id: str) -> StoredPiece:
+        """Like ``_entry``, but only for a library piece: a recording is kept in the piece's own folder."""
+        stored = self._entry(piece_id)
+        if stored.origin != "library":
+            raise Conflict(f"{piece_id!r} is linked in the config: its folder is not the library's, so it cannot hold audio")
+        return stored
+
+    def _trash_audio(self, stored: StoredPiece, piece: Piece) -> None:
+        """Move the recording ``piece`` had out of its folder, if it is there."""
+        if piece.audio is not None:
+            old = stored.path.parent / piece.audio.filename
+            if old.is_file():
+                self._trash(old, f"{stored.id}-")
 
     def _summary(self, stored: StoredPiece) -> PieceSummary:
         """Summarize one piece, capturing load failures instead of raising."""
