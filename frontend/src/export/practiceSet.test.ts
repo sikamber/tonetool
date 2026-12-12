@@ -24,12 +24,29 @@ describe("slug", () => {
 });
 
 describe("PracticeSet", () => {
-  it("makes a tutti plus solo/prominent/stereo for every voice, named after piece and voice", () => {
+  it("makes a tutti plus solo/prominent/stereo/missing for every voice, named after piece and voice", () => {
     const piece = choir(["Sopran", "Alt", "Tenor", "Bas"], "Sønderjysk sang");
     const files = new PracticeSet(piece, voicesFor(piece)).files();
-    expect(files).toHaveLength(1 + 4 * 3);
+    expect(files).toHaveLength(1 + 4 * 4);
     expect(files[0]!.name).toBe("Sønderjysk_sang_tutti");
     expect(files.map((f) => f.name)).toContain("Sønderjysk_sang_Alt_prominent");
+    expect(files.map((f) => f.name)).toContain("Sønderjysk_sang_Alt_missing");
+  });
+
+  it("has the recording in the prominent, stereo and missing files, and in neither the tutti nor the solo", () => {
+    const piece = choir(["S", "A", "T"]);
+    const files = byName(new PracticeSet(piece, voicesFor(piece), 0.3));
+    expect(files["Test_tutti"]!.recording).toBeNull();
+    expect(files["Test_A_solo"]!.recording).toBeNull();
+    expect(files["Test_A_prominent"]!.recording).toEqual({ volume: 0.3, pan: 0 });
+    expect(files["Test_A_stereo"]!.recording).toEqual({ volume: 1, pan: 1 }); // with the other voices, on the right
+    expect(files["Test_A_missing"]!.recording).toEqual({ volume: 1, pan: 0 });
+  });
+
+  it("missing leaves out only the voice", () => {
+    const piece = choir(["S", "A", "T"]);
+    const file = byName(new PracticeSet(piece, voicesFor(piece)))["Test_A_missing"]!;
+    expect(file.voices.map((v) => [v.trackId, v.muted, v.volume])).toEqual([["T0", false, 1], ["T1", true, 1], ["T2", false, 1]]);
   });
 
   it("gives a single voice only the tutti", () => {

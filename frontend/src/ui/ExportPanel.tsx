@@ -10,7 +10,7 @@ import { downloadFile, PracticeExporter, type ExportedFile } from "../export/pra
 export function ExportPanel({ piece, player }: { piece: Piece; player: Player }) {
   const t = useT();
   const state = usePlayerState(player);
-  const exporter = useMemo(() => new PracticeExporter(piece), [piece]);
+  const exporter = useMemo(() => new PracticeExporter(piece, player.pieceId), [piece, player.pieceId]);
   const [format, setFormat] = useState<AudioFormat>("mp3");
   const [status, setStatus] = useState<string | null>(null); // non-null while working
   const [error, setError] = useState<string | null>(null);

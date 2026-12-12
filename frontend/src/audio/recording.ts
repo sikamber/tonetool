@@ -29,7 +29,7 @@ export function placeRecording(position: number, offset: number, duration: numbe
 export class Recording {
   private buffer: AudioBuffer | null = null;
   private source: AudioBufferSourceNode | null = null;
-  private stretch: StretchNode | null = null;
+  private stretcherNode: StretchNode | null = null;
   private stretching = false; // the stretch node was told to play and has not been stopped
   private readonly output: GainNode;
   private disposed = false;
@@ -37,16 +37,23 @@ export class Recording {
   /** Whether the recording can be played at another speed than its own. */
   stretcher: RecordingStatus = "loading";
 
-  /** `onChange` is called when loading finishes or fails. */
+  /** Resolves when loading is over, whether it worked or not (see `status` and `stretcher`). */
+  readonly settled: Promise<void>;
+
+  /**
+   * `onChange` is called when loading finishes or fails. `stretch: false` leaves the stretcher out, for a
+   * recording that is only ever played at its own speed.
+   */
   constructor(
-    private readonly ctx: AudioContext,
+    private readonly ctx: BaseAudioContext,
     destination: AudioNode,
     url: string,
-    private readonly onChange: () => void,
+    private readonly onChange: () => void = () => {},
+    private readonly stretch = true,
   ) {
     this.output = ctx.createGain();
     this.output.connect(destination);
-    void this.load(url);
+    this.settled = this.load(url);
   }
 
   get ready(): boolean {
@@ -70,7 +77,7 @@ export class Recording {
     const placed = placeRecording(position, offset, this.buffer.duration, speed);
     if (!placed) return;
     if (speed !== 1) {
-      this.stretch!.schedule({ output: when + placed.delay, active: true, input: placed.from, rate: speed });
+      this.stretcherNode!.schedule({ output: when + placed.delay, active: true, input: placed.from, rate: speed });
       this.stretching = true;
       return;
     }
@@ -86,7 +93,7 @@ export class Recording {
   }
 
   stop(): void {
-    if (this.stretching) this.stretch?.stop();
+    if (this.stretching) this.stretcherNode?.stop();
     this.stretching = false;
     const source = this.source;
     this.source = null;
@@ -100,15 +107,16 @@ export class Recording {
     source.disconnect();
   }
 
-  /** Set the level (0 to 1; 0 when muted), smoothed so it does not click. */
-  setLevel(level: number): void {
-    this.output.gain.setTargetAtTime(level, this.ctx.currentTime, 0.01);
+  /** Set the level (0 to 1; 0 when muted), smoothed so it does not click unless `immediate` (for the start of an offline render). */
+  setLevel(level: number, immediate = false): void {
+    if (immediate) this.output.gain.setValueAtTime(level, this.ctx.currentTime);
+    else this.output.gain.setTargetAtTime(level, this.ctx.currentTime, 0.01);
   }
 
   dispose(): void {
     this.disposed = true;
     this.stop();
-    this.stretch?.disconnect();
+    this.stretcherNode?.disconnect();
     this.output.disconnect();
   }
 
@@ -121,7 +129,7 @@ export class Recording {
       this.buffer = buffer;
       this.status = "ready";
       this.onChange();
-      await this.prepareStretch(buffer);
+      if (this.stretch) await this.prepareStretch(buffer);
     } catch (error) {
       if (this.disposed) return;
       console.error("the recording could not be loaded", error);
@@ -149,7 +157,7 @@ export class Recording {
         node.disconnect();
         return;
       }
-      this.stretch = node;
+      this.stretcherNode = node;
       this.stretcher = "ready";
     } catch (error) {
       if (this.disposed) return;

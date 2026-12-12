@@ -91,7 +91,7 @@ export const en = {
   "export.zipping": "Zipping…",
   "export.failed": "Export failed: {message}",
   "export.help":
-    "\"Current mix\" uses the mixer, tempo and metronome as set now. The zip ignores them: it always has the tutti plus each voice alone, prominent and left-vs-right, at the notated tempo.",
+    "\"Current mix\" uses the mixer, tempo and metronome as set now. The zip ignores them: it always has the tutti plus each voice alone, prominent, left-vs-right and missing, at the notated tempo. A recording is in the current mix, and in the prominent, left-vs-right and missing files.",
 
   // the panels of the player
   "sections.title": "Sections",

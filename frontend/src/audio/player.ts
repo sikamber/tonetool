@@ -68,7 +68,7 @@ export class Player {
   /** `pieceId` is where the piece's recording is fetched from. */
   constructor(
     private piece: Piece,
-    private readonly pieceId: string,
+    readonly pieceId: string,
   ) {
     this.timeline = new TimelineBuilder(piece).build();
     // Headroom: voices add up, so scale the sum by 1/sqrt(n). No compressor: its behaviour

@@ -238,6 +238,13 @@ ignores them and always uses the defaults. It contains:
   n others scaled by 1/sqrt(n), because voices add up)
 - `<title>_<voice>_stereo`: that voice fully left, all the others fully right, balanced so both ears
   are about equally loud (use headphones)
+- `<title>_<voice>_missing`: everyone but that voice, so the voice can be sung along
+
+A piece's recording is in the prominent, stereo and missing files, standing for the other voices: as
+quiet as they are together in the prominent file (0.3), on their side (right) in the stereo file, at full
+volume in the missing file, each times the recording's level. It is not in the tutti or the solo files.
+*Current mix* has it as the mixer has it (volume, mute, level, tempo), stretched to the tempo if that is
+not the notated one.
 
 All files have the same length, so they stay in sync when you switch between them. A piece with a
 single voice only gets the tutti file.

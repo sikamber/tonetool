@@ -1,8 +1,8 @@
 import type { Piece } from "../api/types";
-import { Mixes } from "../audio/mixes";
+import { Mixes, type RecordingMix } from "../audio/mixes";
 import type { VoiceSettings } from "../audio/voiceChannel";
 
-export type PracticeKind = "tutti" | "solo" | "prominent" | "stereo";
+export type PracticeKind = "tutti" | "solo" | "prominent" | "stereo" | "missing";
 
 /** File-name-safe version of `text`: letters (any script) and digits are kept, runs of the rest become `_`. */
 export function slug(text: string): string {
@@ -14,11 +14,13 @@ export interface PracticeFile {
   trackId: string | null; // the featured voice; null for the tutti file
   name: string; // file name without extension
   voices: VoiceSettings[]; // the complete mix for this file
+  recording: RecordingMix | null; // the piece's recording in this file, if it has one and the file takes it (see `Mixes.recording`)
 }
 
 /**
  * The practice files for one piece: a tutti, plus for every voice the voice alone, the voice
- * prominent, and the voice panned left against the rest panned right. A port of `practice.py`.
+ * prominent, the voice panned left against the rest panned right, and everything but the voice. The
+ * recording of the piece, if it has one, is in the prominent, stereo and missing files.
  *
  * `base` carries what is shared by every file (here: each voice's instrument); volume, pan and
  * mute in it are ignored, since each file defines its own.
@@ -44,15 +46,21 @@ export class PracticeSet {
     return slug(this.piece.title) || "practice";
   }
 
-  /** Tutti first, then each voice's solo, prominent and stereo files. A single voice only gets the tutti. */
+  /** Tutti first, then each voice's solo, prominent, stereo and missing files. A single voice only gets the tutti. */
   files(): PracticeFile[] {
     const files: PracticeFile[] = [
-      { kind: "tutti", trackId: null, name: `${this.prefix}_tutti`, voices: this.withInstruments(this.mixes.settings("even", "")) },
+      {
+        kind: "tutti",
+        trackId: null,
+        name: `${this.prefix}_tutti`,
+        voices: this.withInstruments(this.mixes.settings("even", "")),
+        recording: this.mixes.recording("even"),
+      },
     ];
     if (this.piece.tracks.length < 2) return files;
 
     const slugs = this.voiceSlugs();
-    const kinds = ["solo", "prominent", "stereo"] as const;
+    const kinds = ["solo", "prominent", "stereo", "missing"] as const;
     for (const track of this.piece.tracks) {
       for (const kind of kinds) {
         files.push({
@@ -60,6 +68,7 @@ export class PracticeSet {
           trackId: track.id,
           name: `${this.prefix}_${slugs.get(track.id)}_${kind}`,
           voices: this.withInstruments(this.mixes.settings(kind, track.id)),
+          recording: this.mixes.recording(kind),
         });
       }
     }

@@ -87,7 +87,7 @@ export const da: Record<MessageKey, Message> = {
   "export.zipping": "Pakker til zip…",
   "export.failed": "Eksport mislykkedes: {message}",
   "export.help":
-    "\"Nuværende mix\" bruger mixeren, tempoet og metronomen, som de er indstillet nu. Zip-filen ser bort fra dem: den har altid tutti plus hver stemme for sig, fremhævet og venstre mod højre, i det noterede tempo.",
+    "\"Nuværende mix\" bruger mixeren, tempoet og metronomen, som de er indstillet nu. Zip-filen ser bort fra dem: den har altid tutti plus hver stemme for sig, fremhævet, venstre mod højre og uden stemmen, i det noterede tempo. En optagelse er med i det nuværende mix og i filerne med fremhævet, venstre mod højre og uden stemmen.",
 
   // the panels of the player
   "sections.title": "Afsnit",

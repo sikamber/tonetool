@@ -19,6 +19,9 @@ export const MIX_KINDS: readonly MixKind[] = ["prominent", "solo", "stereo", "mi
 /** What a mix decides for a voice: its volume, pan and mute (not its instrument). */
 export type VoiceMix = Pick<VoiceSettings, "trackId" | "volume" | "pan" | "muted">;
 
+/** What a mix decides for the piece's recording, if the mix has it: its volume (before its own level) and pan. */
+export type RecordingMix = Pick<VoiceSettings, "volume" | "pan">;
+
 /**
  * The gain of the master output for a mix, which keeps its total loudness the same however the voices
  * are balanced. Voices add up (their powers do), so the gain is 1 over the root of the summed squares of
@@ -67,6 +70,25 @@ export class Mixes {
       if (expected.every((e) => { const c = current.get(e.trackId); return c !== undefined && same(c, e); })) return kind;
     }
     return null;
+  }
+
+  /**
+   * The recording's place in this mix, or null if the mix leaves it out. The recording stands for the other
+   * voices, so it takes their place: in the predominant mix as quiet as they are together, in the stereo
+   * mix on their side (right), in the missing-voice mix at full volume. The voice alone and the tutti do not have it.
+   */
+  recording(kind: MixKind): RecordingMix | null {
+    switch (kind) {
+      case "prominent":
+        return { volume: this.othersVolume, pan: 0 };
+      case "stereo":
+        return { volume: 1, pan: Mixes.STEREO_PAN };
+      case "missing":
+        return { volume: 1, pan: 0 };
+      case "solo":
+      case "even":
+        return null;
+    }
   }
 
   /** The volume, pan and mute of every voice in this mix. Every voice starts from volume 1, centre, unmuted. */
