@@ -214,8 +214,7 @@ class PieceLibrary:
         with self._lock:
             stored = self._entry(piece_id)
             audio = self.get(piece_id).audio
-            path = stored.path.parent / audio.filename if audio else None
-            if path is None or not path.is_file():
+            if audio is None or not (path := stored.path.parent / audio.filename).is_file():
                 raise KeyError(f"piece {piece_id!r} has no audio")
             return path, self._audio.media_type(audio.filename)
 
