@@ -47,7 +47,7 @@ function Shell({ children, session }: { children: ReactNode; session?: SessionSt
       </header>
       )}
       {children}
-      {/* a player with a piece open has the language in its settings popup, and no room for a footer */}
+      {/* a player with a piece open has the language in its page settings, and no room for a footer */}
       {!(route.page === "player" && route.pieceId !== null) && (
         <footer className="mt-10 flex justify-end">
           <LanguageSelect />

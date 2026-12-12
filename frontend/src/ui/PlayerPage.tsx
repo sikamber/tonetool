@@ -7,6 +7,7 @@ import { useT } from "../i18n/I18nProvider";
 import type { Player } from "../audio/player";
 import { FocusVoiceProvider, useFocusVoice } from "./focusVoice";
 import { PLAYBACK_PANELS } from "./panels";
+import { PageSettings, useShownPanels } from "./PageSettings";
 import { PieceHeader } from "./PieceHeader";
 import { TransportBar } from "./TransportBar";
 
@@ -54,6 +55,7 @@ function MixFollowsVoice({ piece, player }: { piece: Piece; player: Player }) {
 
 function PieceView({ piece, summary, pieces, onSelect, initialVoice }: Props & { piece: Piece }) {
   const player = usePlayer(piece, summary.id);
+  const [shown, changeShown] = useShownPanels();
   if (!player) return null;
 
   return (
@@ -61,8 +63,10 @@ function PieceView({ piece, summary, pieces, onSelect, initialVoice }: Props & {
       <MixFollowsVoice piece={piece} player={player} />
       <TransportBar piece={piece} player={player} />
       <main className="space-y-6 pb-20">
-        <PieceHeader piece={piece} pieces={pieces} selectedId={summary.id} onSelect={onSelect} />
-        {PLAYBACK_PANELS.map((panel) => (
+        <PieceHeader piece={piece} pieces={pieces} selectedId={summary.id} onSelect={onSelect}>
+          <PageSettings shown={shown} change={changeShown} />
+        </PieceHeader>
+        {PLAYBACK_PANELS.filter((panel) => shown[panel.id]).map((panel) => (
           <Fragment key={panel.id}>{panel.render({ piece, player })}</Fragment>
         ))}
       </main>

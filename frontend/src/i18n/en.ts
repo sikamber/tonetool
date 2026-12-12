@@ -19,6 +19,7 @@ export const en = {
   "nav.player": "Player",
   "nav.manage": "Manage library",
   "language.label": "Language",
+  "page.settings": "Page settings",
 
   // login
   "auth.logIn": "Log in",
@@ -92,13 +93,11 @@ export const en = {
   "export.zipping": "Zipping…",
   "export.failed": "Export failed: {message}",
   "export.help":
-    "\"Current mix\" uses the mixer, tempo and metronome as set now. The zip ignores them: it always has the tutti plus each voice alone, prominent, left-vs-right and missing, at the notated tempo. A recording is in the current mix, and in the prominent, left-vs-right and missing files.",
+    "\"Current mix\" uses the mixer, tempo and metronome as set now, with the recording if there is one.",
 
   // the panels of the player
   "sections.title": "Sections",
-  "sections.settings": "Sections settings",
   "sections.show": "Show sections",
-  "sections.showAll": "Show all sections",
   "sections.playFromHere": "Play from here",
   "sections.bars": "bars {range}",
   "lyrics.title": "Lyrics",
@@ -176,6 +175,8 @@ export const en = {
   "manage.importing": "Importing…",
   "manage.filesHelp":
     "Export: one JSON file per piece in a zip, named by piece id. Import: such files, or a zip of them; a file replaces the piece with the same id (the name without .piece.json) and otherwise adds a new one.",
+  "manage.practiceHelp":
+    "The practice set ignores the mixer: it always has the tutti plus each voice alone, prominent, left-vs-right and missing, at the notated tempo. A recording is in the prominent, left-vs-right and missing files.",
   "manage.report": "{created} added, {updated} replaced{failed}.",
   "manage.reportFailed": ", {count} failed",
   "manage.leftOut": "⚠ Left out: {problem}",

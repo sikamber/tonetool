@@ -4,7 +4,8 @@ import { useDeletePiece, useImportPieceFiles, usePiece, usePieces, useReplaceSco
 import { useT } from "../i18n/I18nProvider";
 import type { Piece, PieceSummary } from "../api/types";
 import { PieceFiles, type ImportOutcome } from "../export/pieceFiles";
-import { downloadFile, type ExportedFile } from "../export/practiceExporter";
+import type { AudioFormat } from "../export/encoders";
+import { downloadFile, PracticeExporter, type ExportedFile } from "../export/practiceExporter";
 import { PieceDraft } from "../music/pieceDraft";
 import { AudioPanel } from "./AudioPanel";
 import { EditPanel } from "./EditPanel";
@@ -52,6 +53,47 @@ function useDownload() {
     }
   };
   return { status, error, busy: status !== null, run, setStatus };
+}
+
+/** Download the practice set of a piece: a zip with the tutti and the mixes of every voice. */
+function PracticeSetDownload({ piece, pieceId }: { piece: Piece; pieceId: string }) {
+  const t = useT();
+  const download = useDownload();
+  const [format, setFormat] = useState<AudioFormat>("mp3");
+
+  const run = () =>
+    download.run(t("export.rendering"), () =>
+      new PracticeExporter(piece, pieceId).zip(format, (done, total, name) =>
+        download.setStatus(done < total ? t("export.progress", { done: done + 1, total, name }) : t("export.zipping")),
+      ),
+    );
+
+  return (
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={buttonClass} disabled={download.busy} onClick={run}>
+          {t("export.practiceSet")}
+        </button>
+        <label className="flex items-center gap-2 text-sm text-zinc-400">
+          {t("export.format")}
+          <select
+            value={format}
+            disabled={download.busy}
+            onChange={(e) => setFormat(e.target.value as AudioFormat)}
+            className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-1"
+          >
+            <option value="mp3">MP3</option>
+            <option value="wav">{t("export.wav")}</option>
+          </select>
+        </label>
+        <span role="status" className="text-sm text-zinc-400">
+          {download.status}
+        </span>
+        {download.error && <span className="text-sm text-red-400">{t("export.failed", { message: download.error })}</span>}
+      </div>
+      <p className="text-xs text-zinc-500">{t("manage.practiceHelp")}</p>
+    </section>
+  );
 }
 
 /** What importing piece files did, for the page to show. */
@@ -238,6 +280,7 @@ function PieceEditorBody({ piece, summary, onDeleted }: { piece: Piece; summary:
       {editingJson && (
         <JsonEditor pieceId={summary.id} piece={piece} unsaved={draft.dirty} onClose={() => setEditingJson(false)} />
       )}
+      <PracticeSetDownload piece={piece} pieceId={summary.id} />
       <AudioPanel pieceId={summary.id} piece={piece} editable={summary.origin === "library"} />
       <EditPanel pieceId={summary.id} draft={draft} onChange={setDraft} />
       {piece.warnings && piece.warnings.length > 0 && (

@@ -1,7 +1,6 @@
 import { useLogout, useSession } from "../api/hooks";
 import type { Piece } from "../api/types";
 import { usePlaybackPosition, usePlayerState } from "../audio/hooks";
-import { LanguageSelect } from "../i18n/LanguageSelect";
 import { useT } from "../i18n/I18nProvider";
 import type { Player } from "../audio/player";
 import { ExportPanel } from "./ExportPanel";
@@ -22,7 +21,7 @@ const iconButton =
  * The playback bar, fixed to the bottom of the screen, in one row that fits any width: play, pause and
  * stop, the position (the part that gives way when the window is narrow), the time, and one settings button
  * that opens a popup over it with everything else: the tempo, the metronome, the mixer (total volume, the
- * mix shortcuts, each voice) and the downloads. The buttons are icons; their names are in `aria-label` and `title`.
+ * mix shortcuts, each voice) and the download of the mix. The buttons are icons; their names are in `aria-label` and `title`.
  */
 export function TransportBar({ piece, player }: { piece: Piece; player: Player }) {
   const t = useT();
@@ -105,9 +104,6 @@ export function TransportBar({ piece, player }: { piece: Piece; player: Player }
               <div className="p-4">
                 <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">{t("transport.download")}</h3>
                 <ExportPanel piece={piece} player={player} />
-              </div>
-              <div className="p-4">
-                <LanguageSelect className="justify-between" />
               </div>
               {session.data?.auth_required && session.data.authenticated && (
                 <div className="flex items-center justify-between gap-3 p-4 text-sm text-zinc-400">

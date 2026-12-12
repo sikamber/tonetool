@@ -6,7 +6,7 @@ import { usePlayerState } from "../audio/hooks";
 import type { AudioFormat } from "../export/encoders";
 import { downloadFile, PracticeExporter, type ExportedFile } from "../export/practiceExporter";
 
-/** Download the current mix, or the practice set (a zip of every voice): shown in a popup of the playback bar. */
+/** Download the current mix: shown in a popup of the playback bar. (The practice set is on the manage page.) */
 export function ExportPanel({ piece, player }: { piece: Piece; player: Player }) {
   const t = useT();
   const state = usePlayerState(player);
@@ -41,20 +41,6 @@ export function ExportPanel({ piece, player }: { piece: Piece; player: Player })
           onClick={() => run(t("export.rendering"), () => exporter.single(state, format))}
         >
           {t("export.currentMix")}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          className={button}
-          onClick={() =>
-            run(t("export.rendering"), () =>
-              exporter.zip(format, (done, total, name) =>
-                setStatus(done < total ? t("export.progress", { done: done + 1, total, name }) : t("export.zipping")),
-              ),
-            )
-          }
-        >
-          {t("export.practiceSet")}
         </button>
         <label className="flex items-center gap-2 text-sm text-zinc-400">
           {t("export.format")}

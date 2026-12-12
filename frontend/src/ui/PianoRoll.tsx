@@ -11,7 +11,7 @@ import { PanelHeader } from "./PanelHeader";
 import { CheckSetting } from "./SettingsMenu";
 
 /** `zoom` is pixels per second, `rowHeight` pixels per semitone (the vertical zoom). */
-const DEFAULT_SETTINGS = { show: true, zoom: 60, rowHeight: 10, follow: true, latencyMs: 0, ...DEFAULT_ROLL_OPTIONS };
+const DEFAULT_SETTINGS = { zoom: 60, rowHeight: 10, follow: true, latencyMs: 0, ...DEFAULT_ROLL_OPTIONS };
 
 /**
  * The roll takes the height that is left in the window below where it starts (the sections and the lyrics
@@ -66,7 +66,7 @@ export function PianoRoll({ piece, player }: PanelProps) {
   const timeline = player.getTimeline();
   const { seconds } = usePlaybackPosition(player);
   const [settings, change] = useSettings("tonetool.pianoRoll", DEFAULT_SETTINGS);
-  const { show, zoom: pixelsPerSecond, rowHeight, follow } = settings;
+  const { zoom: pixelsPerSecond, rowHeight, follow } = settings;
   const { showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords, lyricSize } = settings;
   const options = useMemo<RollOptions>(
     () => ({ showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords, lyricSize }),
@@ -104,7 +104,7 @@ export function PianoRoll({ piece, player }: PanelProps) {
     const middle = layout.yOfPitch(pitches.median) + layout.rowHeight / 2;
     el.scrollTop = Math.max(0, middle - rowsHeight / 2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus, rowHeight, show]);
+  }, [focus, rowHeight]);
 
   /**
    * Where the playhead is drawn: while playing, the delay behind the position, so that it is where the music is
@@ -144,7 +144,7 @@ export function PianoRoll({ piece, player }: PanelProps) {
       options,
       pitchTrace: microphone ? pitchTrace : null,
     });
-  }, [painter, shownPosition, player, muted, focus, options, show, pitchTrace, microphone]); // `show`: made again when the roll is shown again, to be painted on its new canvas
+  }, [painter, shownPosition, player, muted, focus, options, pitchTrace, microphone]);
 
   /** Scroll sideways so the playhead is in view (when following). */
   const followPlayhead = useCallback(() => {
@@ -194,8 +194,7 @@ export function PianoRoll({ piece, player }: PanelProps) {
 
   return (
     <section>
-      <PanelHeader title={t("roll.title")} settingsLabel={t("roll.settings")} open={show}>
-          <CheckSetting label={t("roll.show")} checked={show} onChange={(checked) => change({ show: checked })} />
+      <PanelHeader title={t("roll.title")} settingsLabel={t("roll.settings")}>
           <label className="flex items-center justify-between gap-3">
             {t("roll.zoom")}
             <input
@@ -270,8 +269,6 @@ export function PianoRoll({ piece, player }: PanelProps) {
         </p>
       )}
 
-      {show && (
-        <>
       <div
         ref={scroller}
         onScroll={paint}
@@ -309,8 +306,6 @@ export function PianoRoll({ piece, player }: PanelProps) {
           <span className="text-zinc-500">{t("roll.noKey")}</span>
         )}
       </div>
-        </>
-      )}
     </section>
   );
 }

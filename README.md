@@ -108,7 +108,7 @@ in the lyrics box (tagged with the voice's name), and in a fainter row over its 
 The **playback bar** is fixed to the bottom of the screen, in one row that fits any width (on a phone the
 position slider gives way): play, pause and stop (icons), the position and time, and one settings button that
 opens a popup over it with everything else: the tempo, the metronome, the mixer (total volume, the mix shortcuts
-and each voice's volume, pan, instrument and mute) and the downloads (below). Click outside or press Escape to
+and each voice's volume, pan, instrument and mute) and the download of the current mix (below). Click outside or press Escape to
 close it.
 The mixer has a **total volume** slider (0-100%, for less sound overall) and keeps the loudness level
 whatever the balance: the master gain is 1 over the root of the summed squares of the voices' volumes, so
@@ -120,14 +120,14 @@ The mixer starts with shortcut buttons, around the voice in focus: *Solo*, *Pred
 the practice set's mixes, from the same code. A piece opens with *Predominant* around the voice you opened it with. When you put another voice in
 focus the mix goes with it (predominant stays predominant, stereo stays stereo), unless you have adjusted
 something by hand since: then it is left as it is.
-The sections, the lyrics and the piano roll each have a **gear menu** at the top right, with an option to hide
-the panel (its title and gear stay, so it can be shown again). The sections are one row that scrolls sideways
-by default (the gear has "Show all sections"), and the lyrics box takes about a third of the window height, so
-that on a phone the lyrics and the roll share the screen. The piano roll's menu also has zoom
-(horizontal and vertical), follow, show other voices, colored notes, show lyrics, show melody lyrics and show chords; the lyrics' has
-show melody lyrics. They are remembered in the browser (`localStorage`), per panel. Turning off
-*colored notes* draws the voice's notes in one plain colour and hides the colour swatches and legend; the
-blue tonic row stays.
+A **gear** at the right of the piece's header has the settings of the page: which of the sections, the lyrics
+box and the piano roll are shown (a hidden one takes no room, header included) and the language. The lyrics box
+and the piano roll also each have a gear of their own at the top right. The sections are one row that scrolls
+sideways, and the lyrics box takes about a third of the window height, so that on a phone the lyrics and the
+roll share the screen. The piano roll's menu has zoom (horizontal and vertical), lyrics size, follow, show
+other voices, colored notes, show lyrics, show melody lyrics, show chords and the microphone; the lyrics' has
+show melody lyrics. They are remembered in the browser (`localStorage`). Turning off *colored notes* draws the
+voice's notes in one plain colour and hides the colour swatches and legend; the blue tonic row stays.
 The **space bar** plays and pauses, like the Play button (not while typing in a field, and not on a
 button or checkbox you have tabbed to). A **metronome** can click on every beat (accented on the first of each bar,
 following the tempo, and included in the *Current mix* download when it is on).
@@ -230,8 +230,8 @@ Notes: browsers only start audio after a click; on iPhones the hardware silent s
 Web Audio. Live playback is scaled by 1/sqrt(voices) for headroom; exports are not, and are only
 scaled down if they would clip.
 
-**Downloads.** *Current mix* renders the piece with the mixer and tempo as set. *Practice set (zip)*
-ignores them and always uses the defaults. It contains:
+**Downloads.** *Current mix* (in the playback bar) renders the piece with the mixer and tempo as set.
+*Practice set (zip)*, on the manage page, ignores them and always uses the defaults. It contains:
 
 - `<title>_tutti`: all voices together
 - `<title>_<voice>_solo`: only that voice plays

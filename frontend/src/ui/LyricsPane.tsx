@@ -8,7 +8,7 @@ import { useSettings } from "./settings";
 import { PanelHeader } from "./PanelHeader";
 import { CheckSetting } from "./SettingsMenu";
 
-const DEFAULT_SETTINGS: { show: boolean; showMelodyLyrics: boolean } = { show: true, showMelodyLyrics: true };
+const DEFAULT_SETTINGS: { showMelodyLyrics: boolean } = { showMelodyLyrics: true };
 
 /**
  * The lyrics of the voice in focus (or of the first voice that has any, if it has none). Where the
@@ -52,8 +52,7 @@ export function LyricsPane({ piece, player }: PanelProps) {
 
   return (
     <section>
-      <PanelHeader title={t("lyrics.title")} settingsLabel={t("lyrics.settings")} open={settings.show}>
-        <CheckSetting label={t("lyrics.showBox")} checked={settings.show} onChange={(checked) => change({ show: checked })} />
+      <PanelHeader title={t("lyrics.title")} settingsLabel={t("lyrics.settings")}>
         <CheckSetting
           label={t("lyrics.showMelody")}
           checked={settings.showMelodyLyrics}
@@ -65,7 +64,6 @@ export function LyricsPane({ piece, player }: PanelProps) {
         tall as the tallest section (up to its limit) however the lines wrap, and does not change size when the
         music moves on to another section and push what is under it around.
       */}
-      {settings.show && (
       <div ref={box} className="relative max-h-[min(18rem,30vh)] overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-900 p-4">
         <div className="grid">
           {view.sections.map((entry, i) => {
@@ -98,7 +96,6 @@ export function LyricsPane({ piece, player }: PanelProps) {
           })}
         </div>
       </div>
-      )}
     </section>
   );
 }

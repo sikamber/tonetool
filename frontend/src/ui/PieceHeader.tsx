@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Piece, PieceSummary } from "../api/types";
 import { useT } from "../i18n/I18nProvider";
 import { useFocusVoice } from "./focusVoice";
@@ -28,12 +28,15 @@ export function PieceHeader({
   pieces,
   selectedId,
   onSelect,
+  children,
 }: {
   piece: Piece;
   pieces: readonly PieceSummary[];
   selectedId: string;
   /** Go to another piece with this voice in focus (null: its first). */
   onSelect: (pieceId: string, trackId: string | null) => void;
+  /** What stands at the right end of the header. */
+  children?: ReactNode;
 }) {
   const t = useT();
   const { focus, setFocus } = useFocusVoice(piece);
@@ -97,6 +100,7 @@ export function PieceHeader({
           ))}
         </div>
       </Popup>
+      <div className="ml-auto self-center">{children}</div>
     </header>
   );
 }

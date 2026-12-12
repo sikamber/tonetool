@@ -15,6 +15,7 @@ export const da: Record<MessageKey, Message> = {
   "nav.player": "Afspiller",
   "nav.manage": "Administrér bibliotek",
   "language.label": "Sprog",
+  "page.settings": "Sideindstillinger",
 
   // login
   "auth.logIn": "Log ind",
@@ -88,13 +89,11 @@ export const da: Record<MessageKey, Message> = {
   "export.zipping": "Pakker til zip…",
   "export.failed": "Eksport mislykkedes: {message}",
   "export.help":
-    "\"Nuværende mix\" bruger mixeren, tempoet og metronomen, som de er indstillet nu. Zip-filen ser bort fra dem: den har altid tutti plus hver stemme for sig, fremhævet, venstre mod højre og uden stemmen, i det noterede tempo. En optagelse er med i det nuværende mix og i filerne med fremhævet, venstre mod højre og uden stemmen.",
+    "\"Nuværende mix\" bruger mixeren, tempoet og metronomen, som de er indstillet nu, med optagelsen hvis der er en.",
 
   // the panels of the player
   "sections.title": "Afsnit",
-  "sections.settings": "Indstillinger for afsnit",
   "sections.show": "Vis afsnit",
-  "sections.showAll": "Vis alle afsnit",
   "sections.playFromHere": "Afspil herfra",
   "sections.bars": "takt {range}",
   "lyrics.title": "Tekst",
@@ -172,6 +171,8 @@ export const da: Record<MessageKey, Message> = {
   "manage.importing": "Importerer…",
   "manage.filesHelp":
     "Eksport: én JSON-fil pr. stykke i en zip, opkaldt efter stykkets id. Import: sådanne filer eller en zip med dem; en fil erstatter stykket med samme id (navnet uden .piece.json) og tilføjer ellers et nyt.",
+  "manage.practiceHelp":
+    "Øvesættet ser bort fra mixeren: det har altid tutti plus hver stemme for sig, fremhævet, venstre mod højre og uden stemmen, i det noterede tempo. En optagelse er med i filerne med fremhævet, venstre mod højre og uden stemmen.",
   "manage.report": "{created} tilføjet, {updated} erstattet{failed}.",
   "manage.reportFailed": ", {count} mislykkedes",
   "manage.leftOut": "⚠ Udeladt: {problem}",
