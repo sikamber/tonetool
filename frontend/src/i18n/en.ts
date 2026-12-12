@@ -120,6 +120,8 @@ export const en = {
   "roll.otherVoices": "Show other voices",
   "roll.colored": "Colored notes",
   "roll.lyrics": "Show lyrics",
+  "roll.lyricSize": "Lyrics size",
+  "roll.lyricSizeLabel": "Size of the lyrics under the notes",
   "roll.melodyLyrics": "Show melody lyrics",
   "roll.chords": "Show chords",
   "roll.microphone": "Show my voice (microphone)",

@@ -5,7 +5,7 @@ import { keyLabel } from "../music/key";
 import { PianoRollLayout } from "../music/pianoRoll";
 import { useFocusVoice } from "./focusVoice";
 import type { PanelProps } from "./panels";
-import { DEFAULT_ROLL_OPTIONS, footerHeight, headerHeight, LABEL_WIDTH, PianoRollPainter, type RollOptions } from "./pianoRollPainter";
+import { DEFAULT_ROLL_OPTIONS, footerHeight, headerHeight, LABEL_WIDTH, lyricMeasure, PianoRollPainter, type RollOptions } from "./pianoRollPainter";
 import { useSettings } from "./settings";
 import { PanelHeader } from "./PanelHeader";
 import { CheckSetting } from "./SettingsMenu";
@@ -67,10 +67,10 @@ export function PianoRoll({ piece, player }: PanelProps) {
   const { seconds } = usePlaybackPosition(player);
   const [settings, change] = useSettings("tonetool.pianoRoll", DEFAULT_SETTINGS);
   const { show, zoom: pixelsPerSecond, rowHeight, follow } = settings;
-  const { showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords } = settings;
+  const { showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords, lyricSize } = settings;
   const options = useMemo<RollOptions>(
-    () => ({ showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords }),
-    [showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords],
+    () => ({ showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords, lyricSize }),
+    [showOtherVoices, coloredNotes, showLyrics, showMelodyLyrics, showChords, lyricSize],
   );
   const header = headerHeight(options);
 
@@ -83,8 +83,8 @@ export function PianoRoll({ piece, player }: PanelProps) {
   });
 
   const layout = useMemo(
-    () => new PianoRollLayout(timeline, { pixelsPerSecond, rowHeight }),
-    [timeline, pixelsPerSecond, rowHeight],
+    () => new PianoRollLayout(timeline, { pixelsPerSecond, rowHeight, measureLyric: lyricMeasure(lyricSize) }),
+    [timeline, pixelsPerSecond, rowHeight, lyricSize],
   );
   const painter = useMemo(() => new PianoRollPainter(layout), [layout]);
   const muted = useMemo(() => new Set(state.voices.filter((v) => v.muted).map((v) => v.trackId)), [state.voices]);
@@ -219,6 +219,19 @@ export function PianoRoll({ piece, player }: PanelProps) {
               step={1}
               value={rowHeight}
               onChange={(e) => change({ rowHeight: Number(e.target.value) })}
+              className="w-28"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-3">
+            {t("roll.lyricSize")}
+            <input
+              type="range"
+              aria-label={t("roll.lyricSizeLabel")}
+              min={11}
+              max={22}
+              step={1}
+              value={lyricSize}
+              onChange={(e) => change({ lyricSize: Number(e.target.value) })}
               className="w-28"
             />
           </label>

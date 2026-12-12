@@ -91,10 +91,25 @@ describe("PianoRollLayout", () => {
       lyricNumbers: ["1"],
     });
     const l = new PianoRollLayout(new TimelineBuilder(sung).build(), { pixelsPerSecond: 100, rowHeight: 10 });
-    expect(l.lyricsBetween("T0", 0, 1000).map((m) => [m.text, m.x, m.limitX])).toEqual([["Ju-", 0, 50], ["et", 50, 170]]);
+    expect(l.lyricsBetween("T0", 0, 1000).map((m) => [m.text, m.x, m.textX])).toEqual([["Ju-", 0, 0], ["et", 50, 50]]);
     expect(l.lyricsBetween("T1", 0, 1000).map((m) => m.text)).toEqual(["la"]);
-    expect(l.lyricsBetween("T0", 60, 1000).map((m) => m.text)).toEqual(["et"]); // "Ju-" ends at 50
+    expect(l.lyricsBetween("T0", 60, 1000).map((m) => m.text)).toEqual(["et"]); // "Ju-" ends at 21
     expect(l.lyricsBetween("nobody", 0, 1000)).toEqual([]);
+  });
+
+  it("spreads syllables that crowd each other both ways, in order, around their notes", () => {
+    const sung = makePiece({
+      tracks: ["T0"],
+      bars: [{ notes: { T0: [[60, 1, 1, undefined, [["1", "Ju", "middle"]]], [62, 2, 1, undefined, [["1", "et"]]], [64, 3, 1, undefined, [["1", "ta"]]]] } }],
+      sections: [[[0, 0]]],
+      lyricNumbers: ["1"],
+    });
+    const l = new PianoRollLayout(new TimelineBuilder(sung).build(), { pixelsPerSecond: 20, rowHeight: 10 });
+    const marks = l.lyricsBetween("T0", 0, 1000);
+    expect(marks.map((m) => m.text)).toEqual(["Juet", "", "ta"]); // one word, written together
+    expect(marks[2]!.textX).toBeGreaterThan(marks[0]!.endX);
+    expect(marks[0]!.textX).toBeLessThan(marks[0]!.x);
+    expect(marks[2]!.textX).toBeGreaterThan(marks[2]!.x);
   });
 
   it("places the chords over the roll, each up to where the next begins", () => {
@@ -125,8 +140,8 @@ describe("PianoRollLayout", () => {
     });
     const l = new PianoRollLayout(new TimelineBuilder(sung).build(), { pixelsPerSecond: 100, rowHeight: 10 });
     expect(l.hasMelody).toBe(true);
-    expect(l.melodyLyricsBetween("T1", 0, 1000).map((m) => [m.text, m.x, m.limitX])).toEqual([["Mor-", 0, 100], ["ning", 100, 220]]);
-    expect(l.melodyLyricsBetween("T1", 150, 1000).map((m) => m.text)).toEqual(["ning"]);
+    expect(l.melodyLyricsBetween("T1", 0, 1000).map((m) => [m.text, m.x, m.textX])).toEqual([["Mor-", 0, 0], ["ning", 100, 100]]);
+    expect(l.melodyLyricsBetween("T1", 110, 1000).map((m) => m.text)).toEqual(["ning"]);
     expect(l.melodyLyricsBetween("T0", 0, 1000)).toEqual([]); // the melody voice itself
     expect(layout().hasMelody).toBe(false);
   });

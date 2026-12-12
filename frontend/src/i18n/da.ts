@@ -116,6 +116,8 @@ export const da: Record<MessageKey, Message> = {
   "roll.otherVoices": "Vis andre stemmer",
   "roll.colored": "Farvede toner",
   "roll.lyrics": "Vis tekst",
+  "roll.lyricSize": "Tekststørrelse",
+  "roll.lyricSizeLabel": "Størrelsen på teksten under noderne",
   "roll.melodyLyrics": "Vis melodiens tekst",
   "roll.chords": "Vis akkorder",
   "roll.microphone": "Vis min intonation (mikrofon)",

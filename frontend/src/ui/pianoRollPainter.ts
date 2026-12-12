@@ -1,5 +1,5 @@
 import type { PitchTrace } from "../pitch/pitchTrace";
-import type { LyricMark, NoteRect, PianoRollLayout } from "../music/pianoRoll";
+import type { LyricMark, MeasureLyric, NoteRect, PianoRollLayout } from "../music/pianoRoll";
 
 /** Width of the pitch-label column, in pixels. */
 export const LABEL_WIDTH = 48;
@@ -7,9 +7,22 @@ export const LABEL_WIDTH = 48;
 export const BARS_HEIGHT = 12;
 export const SECTIONS_HEIGHT = 22;
 export const CHORDS_HEIGHT = 20;
-/** Height of the strip along the bottom where the focused voice's syllables are printed, and of the row over it for the melody voice's words. */
-export const LYRICS_HEIGHT = 20;
-export const MELODY_HEIGHT = 16;
+/** Heights of the strip along the bottom where the focused voice's syllables are printed, and of the row over it for the melody voice's words. */
+const lyricsHeight = (size: number): number => size + 7;
+const melodyHeight = (size: number): number => size + 3;
+/** The fonts of the two, for lyrics of `size` pixels: the melody voice's words are set a little smaller. */
+const lyricFont = (size: number): string => `${size}px ui-sans-serif, system-ui, sans-serif`;
+const melodyFont = (size: number): string => lyricFont(size - 2);
+
+/** Measures lyrics in the fonts they are painted in, for the layout; undefined where there is no canvas. */
+export function lyricMeasure(size: number): MeasureLyric | undefined {
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return undefined;
+  return (text, melody) => {
+    ctx.font = melody ? melodyFont(size) : lyricFont(size);
+    return ctx.measureText(text).width;
+  };
+}
 
 /** What the roll shows: a person chooses these (see the settings of the piano roll panel). */
 export interface RollOptions {
@@ -23,6 +36,8 @@ export interface RollOptions {
   showMelodyLyrics: boolean;
   /** Show the chord symbols over the roll. */
   showChords: boolean;
+  /** Size of the lyrics under the notes, in pixels. */
+  lyricSize: number;
 }
 
 export const DEFAULT_ROLL_OPTIONS: RollOptions = {
@@ -31,6 +46,7 @@ export const DEFAULT_ROLL_OPTIONS: RollOptions = {
   showLyrics: true,
   showMelodyLyrics: true,
   showChords: true,
+  lyricSize: 13,
 };
 
 /** The header over the roll: bar numbers and section names, and the chords if they are shown. */
@@ -38,7 +54,7 @@ export const headerHeight = (options: RollOptions): number => BARS_HEIGHT + SECT
 
 /** The strip under the notes: the voice's own words, and over them a row for the melody voice's words if the piece has one. */
 export const footerHeight = (layout: PianoRollLayout, options: RollOptions): number =>
-  (options.showLyrics ? LYRICS_HEIGHT : 0) + (options.showMelodyLyrics && layout.hasMelody ? MELODY_HEIGHT : 0);
+  (options.showLyrics ? lyricsHeight(options.lyricSize) : 0) + (options.showMelodyLyrics && layout.hasMelody ? melodyHeight(options.lyricSize) : 0);
 
 export interface PaintView {
   /** Size of the visible area in CSS pixels. */
@@ -276,16 +292,16 @@ export class PianoRollPainter {
     const x1 = scrollLeft + width - LABEL_WIDTH;
     if (this.options.showMelodyLyrics && this.layout.hasMelody) {
       // over the voice's own words, fainter: the words of the melody voice where this voice sings other ones
-      this.paintSyllables(ctx, this.layout.melodyLyricsBetween(focusTrack, x0, x1), scrollLeft, width, top, MELODY_HEIGHT, "11px ui-sans-serif, system-ui, sans-serif", COLORS.melodyLyric);
+      this.paintSyllables(ctx, this.layout.melodyLyricsBetween(focusTrack, x0, x1), scrollLeft, width, top, melodyHeight(this.options.lyricSize), melodyFont(this.options.lyricSize), COLORS.melodyLyric);
     }
-    if (this.options.showLyrics) this.paintSyllables(ctx, this.layout.lyricsBetween(focusTrack, x0, x1), scrollLeft, width, height - LYRICS_HEIGHT, LYRICS_HEIGHT, "12px ui-sans-serif, system-ui, sans-serif", COLORS.lyric);
+    if (this.options.showLyrics) this.paintSyllables(ctx, this.layout.lyricsBetween(focusTrack, x0, x1), scrollLeft, width, height - lyricsHeight(this.options.lyricSize), lyricsHeight(this.options.lyricSize), lyricFont(this.options.lyricSize), COLORS.lyric);
     if (playheadSec !== null) {
       ctx.fillStyle = COLORS.playhead;
       ctx.fillRect(Math.round(LABEL_WIDTH + this.layout.timeToX(playheadSec) - scrollLeft) - 1, top, 2, footer);
     }
   }
 
-  /** One row of syllables, each cut off where the next one begins. */
+  /** One row of syllables, each under its note or, if the neighbours are in the way, moved aside. */
   private paintSyllables(
     ctx: CanvasRenderingContext2D,
     marks: readonly LyricMark[],
@@ -304,13 +320,7 @@ export class PianoRollPainter {
     ctx.textBaseline = "middle";
     ctx.fillStyle = color;
     for (const mark of marks) {
-      const x = LABEL_WIDTH + mark.x - scrollLeft;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x, top, Math.max(0, mark.limitX - mark.x - 3), rowHeight);
-      ctx.clip();
-      ctx.fillText(mark.text, x + 1, top + rowHeight / 2);
-      ctx.restore();
+      ctx.fillText(mark.text, LABEL_WIDTH + mark.textX - scrollLeft + 1, top + rowHeight / 2);
     }
     ctx.restore();
   }
